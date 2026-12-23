@@ -1,45 +1,41 @@
 # Agent Implementation State
 
 ## Project status
-- **Phase:** Not started — documentation package prepared.
-- **Overall status:** Application implementation has not started.
-- **Build status:** Not applicable; no Android application source/build has been created in this package.
-- **Test status:** Not run; no application exists yet.
+- **Phase:** Initial release implemented and verified; ready for manual review/release.
+- **Overall status:** Complete for documented scope. Known unverified platform flows are listed in `TRACEABILITY.md`.
+- **Build status:** `./gradlew assembleDebug testDebugUnitTest` passes. Debug APK at `app/build/outputs/apk/debug/app-debug.apk`.
+- **Test status:** 34 JVM unit tests pass; 11 instrumentation/UI tests pass on Xiaomi M2101K6P (Android 16, API 36).
+- **Release build:** Not run. Per user instruction, the user builds and signs releases manually with `built_version.bat`.
 
 ## Completed work
-- Project objectives and scope documented.
-- SRS, architecture, implementation roadmap, and master coding-agent prompt created.
-- Android storage access constraints documented: SAF, MediaStore, and optional All files access.
-- Reference screenshots noted as UI inspiration.
+- Single `:app` Android project: Kotlin 2.0.21, Compose BOM 2025.05.00 + Material 3, AGP 8.10.1, Gradle 8.11.1 wrapper, compile/targetSdk 35, minSdk 26, Room 2.7.1 (KSP 2.0.21-1.0.28), DataStore 1.1.7.
+- Core/domain: models, size formatter, entry sorter, squarified treemap layout, capability mapper, iterative cancellable scan engine with batching/issue tracking/cycle detection, deletion use case.
+- Data: Room entities/DAOs/repository (snapshots, entries, issues, granted trees), DataStore preferences, AccessManager, SAF provider, MediaStore virtual-tree provider, broad filesystem provider, Android deletion port with MediaStore consent support.
+- UI: single-activity Compose app with Overview, Browser (list + treemap + breadcrumbs + filter/sort + file selection), Access screen, deletion review/result dialogs, media and All files explanation dialogs, progress/partial/stale/empty states.
+- Tests: unit tests for all pure logic; instrumented Room repository tests; provider boundary tests; Compose UI tests for overview and access.
+- Docs: README updated, `TRACEABILITY.md` added, ADR-006..011 added to `ARCHITECTURE.md`, status added to `IMPLEMENTATION.md`.
 
-## Current task
-- No implementation task active.
-- Next owner: agentic coding tool receiving this package.
-
-## Next steps
-1. Inspect the target development environment and existing repository.
-2. Confirm or document minimum Android version and distribution channel.
-3. Establish a buildable Kotlin/Compose Android project.
-4. Implement SAF-based scanning before considering optional broad access.
-5. Follow `IMPLEMENTATION.md` milestones.
+## Verification evidence
+- `./gradlew assembleDebug testDebugUnitTest`: passed (CapabilityMapper 5, DeleteSelectedFilesUseCase 5, EntrySorter 5, ScanEngine 9, SizeFormatter 5, TreemapLayout 5 = 34).
+- `./gradlew connectedDebugAndroidTest`: passed on M2101K6P Android 16 (AppUiTest + StorageRepositoryInstrumentedTest + ProvidersInstrumentedTest = 11).
+- Manual device check (debug APK): fresh launch shows no permission prompt; MediaStore scan with temporary adb grant produced 600 MB, 666 files, 23 folders; opened `DCIM > Camera`; treemap rendered same item count; selected one file; review dialog showed exact name and 3.35 MB; after force-stop/restart the last scan was still shown; revoking media permission showed the cached-results warning; no fatal exceptions. App data cleared and media permissions revoked afterwards. One real photo was never deleted.
 
 ## Important decisions
-- Kotlin + Jetpack Compose selected as the native Android default.
-- Local-only architecture; no backend or analytics.
-- No root access.
-- Least-privilege access first; broad access optional and policy-sensitive.
-- Scanning and deletion are separate operations.
-- Partial scan coverage must be explicit.
+- Scan session row is inserted only on successful finalization; cancelled/failed scans discard rows and keep the last completed snapshot.
+- MediaStore is a virtual folder tree (`mediastore://dir/...`) and is labelled as indexed media only, not a full folder scan.
+- All files access is offered only on Android 11+ and is never requested at launch; Play approval is not assumed.
+- Unknown file size is `null`, never zero; affected ancestors are marked incomplete and scans become `PARTIAL`.
+- UI navigation uses a sealed `Screen` state + BackHandler (no Navigation Compose dependency).
+- Template root name `BihariLudo` and `:engine` include were removed from `settings.gradle.kts`; user's root plugin versions, `gradle.properties`, `built_version.bat` and `signing.init.gradle` were kept.
 
-## Known blockers / unresolved decisions
-- Minimum Android version not specified.
-- Distribution channel not specified (Google Play, direct APK, or both).
-- Eligibility/approval for `MANAGE_EXTERNAL_STORAGE` cannot be assumed.
-- Removable SD card support is not confirmed.
-- Treemap is recommended based on WinDirStat inspiration; screenshot itself shows proportional bars.
+## Next concrete tasks
+- Manual user verification of flows that could not be automated: SAF folder picker + scan + delete, All files access grant + volume scan, MediaStore consent delete on a test file, removable SD card.
+- Optional hardening: test on Android 8/10/11, profile very large trees, TalkBack/font-scale review.
+- Release build/signing is owned by the user.
 
-## Verification
-- Documentation consistency review performed during package generation.
-- Android build: Not applicable / not run.
-- Tests: Not applicable / not run.
-- Acceptance criteria verified: None; implementation has not started.
+## Known limitations / unverified
+- SAF picker end-to-end, All files grant flow, MediaStore consent deletion, real deletion on device, removable volumes, Android 8-11 compatibility were not exercised.
+- MediaStore deletion on Android 8-10 is intentionally not offered (reported as unsupported).
+- Google Play policy approval for `MANAGE_EXTERNAL_STORAGE` is unresolved and not assumed.
+- Size figures are logical lengths, not physical disk allocation.
+- No automated UI test covers Browser/treemap/delete dialog interaction; those were checked manually on device only.

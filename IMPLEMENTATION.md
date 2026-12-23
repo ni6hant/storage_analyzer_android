@@ -1,8 +1,18 @@
 # Implementation Plan
 
+## Implementation status (2026-12-23)
+
+All milestones M0-M9 are implemented for the initial release. Authoritative evidence per requirement is in [TRACEABILITY.md](TRACEABILITY.md) and the current checkpoint is in [.agent/STATE.md](.agent/STATE.md).
+
+- **Build:** `./gradlew assembleDebug testDebugUnitTest` passes; 34 unit tests pass.
+- **Device:** `./gradlew connectedDebugAndroidTest` passes on a Xiaomi M2101K6P (Android 16); 11 instrumentation/UI tests pass.
+- **Manual device check:** read-only MediaStore scan, navigation, treemap, selection, delete review dialog, restart persistence and revocation warning were observed; no crash.
+- **Not verified end-to-end:** SAF picker flow, All files grant flow, MediaStore consent deletion, real file deletion on device, removable volumes, Android 8-11.
+- **Not run:** release build/signing (done manually by the project owner).
+
 ## Development strategy
 
-Implement in dependency order. The application is not implemented in this documentation package. Each milestone below defines the work expected of the coding agent.
+Implement in dependency order. Each milestone below defines the work expected of the coding agent.
 
 ## Milestone 0 — Repository and environment reconnaissance
 

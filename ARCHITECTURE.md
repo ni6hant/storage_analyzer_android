@@ -306,3 +306,30 @@ Capability evaluation must be centralized. UI must not infer permission state fr
 - Storage use cases: https://developer.android.com/training/data-storage/use-cases
 - MediaStore reference: https://developer.android.com/reference/android/provider/MediaStore
 - Google Play All files access policy: https://support.google.com/googleplay/android-developer/answer/10467955
+
+## 16. Implementation decisions recorded during build
+
+### ADR-006: Single `:app` module, version pins matched to the verified toolchain
+- **Decision:** One `:app` module; AGP 8.10.1, Gradle 8.11.1, Kotlin 2.0.21, Compose BOM 2025.05.00, Room 2.7.1, KSP 2.0.21-1.0.28, DataStore 1.1.7.
+- **Reason:** These versions were verified compatible and available in the build environment. The copied template references to a second module (`:engine`, `BihariLudo`) were removed from `settings.gradle.kts`; the user's root plugin versions, `gradle.properties` and release scripts were kept.
+- **Android levels:** `minSdk` 26, `compileSdk`/`targetSdk` 35 (SDK 35 installed; device under test runs API 36).
+
+### ADR-007: Scan finalization only on success
+- **Decision:** A scan writes entry batches directly to Room, but the session row is inserted only in `finalizeSession`. Cancelled or failed scans call `discardSession`, which removes the session's rows. A partial scan (completed with issues) is saved with status `PARTIAL`. Only the newest snapshot per location is kept, capped at 8 sessions total.
+- **Reason:** Guarantees that a failed or cancelled scan cannot overwrite the last completed snapshot (FR-006, NFR-006) without needing an extra transaction around the whole scan.
+
+### ADR-008: MediaStore is exposed as a virtual folder tree
+- **Decision:** `MediaStoreStorage` builds a virtual tree from `RELATIVE_PATH` (API 29+) or `DATA` (API 26-28) with handles like `mediastore://dir/DCIM/Camera/` and MediaStore content URIs for files. The root is `"Indexed media"` and the scope text states it is not a full folder scan. Deletion on API 30+ first uses `MediaStore.createDeleteRequest`, launched through `StartIntentSenderForResult`; approval is passed back to the ViewModel before the actual delete.
+- **Reason:** Gives a browsable, aggregatable structure through the same `StorageTreeReader` contract without treating MediaStore as a filesystem.
+
+### ADR-009: All files access only on Android 11+
+- **Decision:** `FileSystemStorage` is available only when `Build.VERSION.SDK_INT >= 30` and `Environment.isExternalStorageManager()` is true. On Android 8-10 broad mode is not offered; SAF and MediaStore remain.
+- **Reason:** Avoids adding legacy `WRITE_EXTERNAL_STORAGE` runtime permissions and keeps the manifest minimal (NFR-002). Documented as a limitation.
+
+### ADR-010: UI navigation without Navigation Compose
+- **Decision:** A small sealed `Screen` state in `MainViewModel` with `BackHandler` replaces a navigation graph. One activity-level ViewModel owns app, browser, scan and deletion state.
+- **Reason:** Fewer dependencies and a single source of truth for the browser and deletion flows; adequate for three screens.
+
+### ADR-011: Test strategy under an offline-first environment
+- **Decision:** Pure JVM unit tests cover formatting, sorting, capability mapping, treemap layout, scan engine with a fake reader/sink, and deletion use case with a fake port. Room repository and provider boundary behavior run as instrumentation tests on the connected device; Compose UI tests cover overview and access screens.
+- **Reason:** Domain logic is fully testable without Android; platform integration is verified where a device is available.

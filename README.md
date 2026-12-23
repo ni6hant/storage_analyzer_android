@@ -106,7 +106,48 @@ The implementation agent should create the Android project structure after inspe
 
 ## Getting started
 
-This repository contains project documentation, not an implemented Android application. Give `AGENT_PROMPT.md` to an agentic coding tool together with the extracted project folder. The agent should inspect its environment, validate the current Android platform requirements, then implement the milestones in `IMPLEMENTATION.md`.
+The Android application is implemented in the single `:app` module.
+
+```bash
+# Build debug APK and run JVM unit tests
+./gradlew assembleDebug testDebugUnitTest
+
+# Run instrumentation and Compose UI tests on a connected device/emulator
+./gradlew connectedDebugAndroidTest
+```
+
+Debug APK output: `app/build/outputs/apk/debug/app-debug.apk`. Release builds and signing are handled manually by the project owner.
+
+### Implemented behavior
+
+- Overview with device capacity, scan status, last scan time, coverage and access warnings.
+- Folder access through SAF with persisted read/write grants, removal and revoked-grant handling.
+- Indexed media scan through MediaStore, with media permission requested only after an explanation.
+- Optional All files access (Android 11+), explained first and rechecked when returning from Settings.
+- Ranked folder/file browser with breadcrumbs, file metadata, filtering, sorting, proportional bars and multi-select for files.
+- WinDirStat-style squarified treemap that uses the same measured byte totals as the list, with the list as the accessible alternative.
+- Explicit delete selection, review dialog with count and total size, provider-specific deletion (SAF, MediaStore consent on Android 11+, guarded filesystem), honest per-item results and stale-result marking.
+- Room snapshots that survive restart; cancelled or failed scans never replace the last completed snapshot.
+- Unknown sizes remain unknown (not zero), and inaccessible descendants mark ancestor totals as partial lower bounds.
+
+### Technology and build configuration
+
+- Kotlin 2.0.21, Jetpack Compose (BOM 2025.05.00) + Material 3, Coroutines/Flow.
+- Android Gradle Plugin 8.10.1, Gradle 8.11.1 wrapper, JDK 17 bytecode.
+- `compileSdk`/`targetSdk` 35, `minSdk` 26.
+- Room 2.7.1 with KSP 2.0.21-1.0.28; DataStore Preferences 1.1.7.
+- No Hilt (constructor injection is enough), no backend, no analytics, no network permission.
+
+### Permissions
+
+- No permission is requested at first launch.
+- SAF folder access needs no storage permission.
+- `READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO`, `READ_MEDIA_AUDIO` (and `READ_EXTERNAL_STORAGE` up to API 32) are requested only after the user starts the indexed media flow and reads the explanation.
+- `MANAGE_EXTERNAL_STORAGE` is declared for the optional All files mode, is user-initiated through a disclosure dialog and Android Settings, and is never requested at launch. Google Play approval is not guaranteed; the app remains useful without it.
+
+### Verification status
+
+See [TRACEABILITY.md](TRACEABILITY.md) for requirement-by-requirement status and evidence, and [.agent/STATE.md](.agent/STATE.md) for the current checkpoint. Unit tests (34) and device tests (11 on a Xiaomi M2101K6P, Android 16) passed. SAF picker flow, All files grant flow, MediaStore consent dialog, real deletion on device, removable volumes and Android 8-11 were not exercised in this environment.
 
 ## Source references
 
@@ -116,6 +157,6 @@ This repository contains project documentation, not an implemented Android appli
 - [MediaStore API reference](https://developer.android.com/reference/android/provider/MediaStore)
 - [Google Play: All files access permission policy](https://support.google.com/googleplay/android-developer/answer/10467955)
 
-## Package status
+## Project status
 
-This package contains the project specification and coding-agent instructions only; application implementation is intentionally deferred to the coding agent.
+The initial release implementation is complete and builds as a debug APK. See [TRACEABILITY.md](TRACEABILITY.md) for verified vs. unverified items and [.agent/STATE.md](.agent/STATE.md) for the session checkpoint.
