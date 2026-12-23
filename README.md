@@ -115,3 +115,7 @@ This repository contains project documentation, not an implemented Android appli
 - [Android storage use cases and best practices](https://developer.android.com/training/data-storage/use-cases)
 - [MediaStore API reference](https://developer.android.com/reference/android/provider/MediaStore)
 - [Google Play: All files access permission policy](https://support.google.com/googleplay/android-developer/answer/10467955)
+
+## Package status
+
+This package contains the project specification and coding-agent instructions only; application implementation is intentionally deferred to the coding agent.
