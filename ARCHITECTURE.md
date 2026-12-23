@@ -1,0 +1,308 @@
+# Technical Architecture
+
+## 1. Architectural summary
+
+Use a **single native Android application** written in Kotlin. Keep the architecture layered and modular by responsibility, but do not introduce microservices or a separate backend. The product is a local storage utility and has no confirmed network requirement.
+
+Recommended pattern:
+- Jetpack Compose UI.
+- ViewModels exposing immutable UI state via `StateFlow`.
+- Use-case layer for scan orchestration, aggregation, and deletion.
+- Storage-provider abstraction for SAF, MediaStore, and optional broad filesystem access.
+- Room for scan snapshots and DataStore for preferences.
+- Kotlin Coroutines for asynchronous work and cancellation.
+
+## 2. Technology selection and trade-offs
+
+| Technology | Decision | Rationale / trade-off |
+|---|---|---|
+| Kotlin | Selected | First-class Android language, platform APIs, null safety, coroutines, mature ecosystem. |
+| Java | Not primary | Fully viable, but Kotlin provides more concise modern Android development and coroutine support. |
+| Jetpack Compose | Selected | Declarative UI, state-driven lists and custom treemap canvas. Traditional Views remain viable but are not needed for a new app. |
+| Rust | Not selected for initial release | Could provide a fast portable traversal/aggregation core, but Android SAF/MediaStore integration remains Kotlin/JVM-facing. JNI/FFI complexity is not justified before profiling. |
+| Go | Not selected | Limited benefit for a platform-API-heavy Android-only app; introduces runtime/interop or non-native UI trade-offs. |
+| Python | Not selected | Not suitable as the primary production Android app runtime for this native utility. |
+| Room | Selected | Structured local persistence for snapshots, scan entries, and metadata. |
+| DataStore | Selected | Small preferences and user settings. |
+| Hilt | Optional | Use only if dependency graph grows enough to justify it; constructor injection is sufficient for a small app. |
+| WorkManager | Conditional | Use for deferrable/resumable background work only if product requirements justify it. A foreground service may be needed for long user-initiated scans with a persistent notification, subject to current Android rules. |
+
+Use current stable compatible dependency versions after environment inspection. Do not blindly copy versions from an old template.
+
+## 3. Android storage access model
+
+The architecture must represent three distinct access paths.
+
+### 3.1 MediaStore
+Use MediaStore for indexed media collections and supported metadata queries. It is not a complete general-purpose directory walker. Media permissions and Android Photo Picker requirements vary by API level and use case. Do not request image/video/audio permissions unless the actual feature and current platform rules require them.
+
+### 3.2 Storage Access Framework (SAF)
+Use `ACTION_OPEN_DOCUMENT_TREE` (or the current Activity Result contract) for user-selected directory trees. Persist URI permissions when available. Traverse using `DocumentFile` or direct `DocumentsContract` queries where justified and benchmarked.
+
+SAF is privacy-preserving and avoids broad storage permission, but:
+- Access is limited to the selected tree and provider behavior.
+- Some protected/system directories cannot be selected or traversed.
+- Provider enumeration may be slower or less complete than direct filesystem traversal.
+- Cloud-backed document providers may represent remote content; the app should clearly scope itself to local device storage or disclose provider origin.
+
+### 3.3 Optional All files access
+On Android 11+ broad shared-storage access uses `MANAGE_EXTERNAL_STORAGE` special app access. It is not an ordinary runtime permission. The app must:
+- Avoid requesting it at first launch.
+- Show an explanatory pre-permission screen.
+- Launch the appropriate Settings intent only after explicit user action.
+- Recheck access on resume.
+- Provide useful limited functionality if declined.
+- Keep this capability isolated behind a provider adapter.
+
+Protected locations, including certain app-private/system-managed areas, may remain inaccessible. Never promise unrestricted access to all device storage.
+
+**Distribution risk:** Google Play restricts this permission to eligible core use cases and requires a declaration/review. The project description is file-manager/storage-analysis adjacent, but approval is not guaranteed. If Play approval is unavailable, ship a SAF/MediaStore-limited mode or choose another distribution route; do not disguise the app's purpose.
+
+## 4. Component architecture
+
+```mermaid
+flowchart TB
+  subgraph Presentation
+    Screen[Compose Screens]
+    VM[ViewModels / StateFlow]
+  end
+  subgraph Domain
+    Scan[ScanStorage Use Case]
+    Aggregate[Size Aggregator]
+    Delete[DeleteSelectedFiles Use Case]
+    Access[Access Capability Evaluator]
+  end
+  subgraph Data
+    Repo[StorageRepository]
+    SAF[SafStorageProvider]
+    Media[MediaStoreProvider]
+    Broad[FileSystemProvider]
+    DAO[Room DAO]
+    Pref[DataStore]
+  end
+  Screen --> VM
+  VM --> Scan
+  VM --> Delete
+  VM --> Access
+  Scan --> Repo
+  Scan --> Aggregate
+  Delete --> Repo
+  Repo --> SAF
+  Repo --> Media
+  Repo --> Broad
+  Scan --> DAO
+  VM --> DAO
+  Access --> Pref
+```
+
+### Responsibilities
+
+- **Compose screens:** render overview, folder list, treemap, breadcrumbs, scan progress, access explanation, file details, and deletion confirmation.
+- **ViewModels:** own screen state, user intents, navigation selection, and UI-safe error mapping.
+- **Use cases:** coordinate scan lifecycle, aggregation, cancellation, deletion review, and post-operation refresh.
+- **StorageRepository:** choose eligible providers based on source and access state; expose normalized entries and capability metadata.
+- **SAF provider:** traverse user-granted document trees and delete documents when supported.
+- **MediaStore provider:** query indexed media and perform user-mediated media deletion when required.
+- **Filesystem provider:** optional direct traversal only when All files access is granted and API/device conditions permit.
+- **Room:** persist scan sessions and normalized entries or a compact hierarchy.
+- **DataStore:** persist view preferences, selected roots, and onboarding/access explanation state.
+
+## 5. Suggested package layout
+
+```text
+app/
+  src/main/
+    AndroidManifest.xml
+    java/<package>/
+      app/
+      core/
+        model/
+        result/
+        formatting/
+      data/
+        database/
+        preferences/
+        storage/
+          StorageProvider.kt
+          SafStorageProvider.kt
+          MediaStoreProvider.kt
+          FileSystemStorageProvider.kt
+          StorageRepositoryImpl.kt
+      domain/
+        scan/
+        deletion/
+        access/
+        aggregation/
+      presentation/
+        overview/
+        browser/
+        treemap/
+        permissions/
+        deletion/
+        settings/
+      navigation/
+  src/test/
+  src/androidTest/
+```
+
+The exact package naming and module split are implementation decisions after repository inspection. Start with one Gradle app module unless build size or testability demonstrates a need for more.
+
+## 6. Core domain model
+
+Suggested conceptual models (not mandated class names):
+
+- `StorageLocation`: stable identifier, display name, source type, removable flag, capacity/free-space if available.
+- `AccessCapability`: provider type, granted state, root URI/path identifier, readable/deletable capabilities, limitation description.
+- `StorageEntry`: stable entry ID, parent ID, display name, kind (file/directory), logical size bytes nullable, child counts, source URI/path handle, metadata timestamp.
+- `ScanSession`: ID, location, scope description, started/completed timestamps, status, bytes measured, entries processed, error count, coverage completeness.
+- `ScanIssue`: entry reference if available, error category, safe user-facing message.
+- `DeletionRequest`: explicit selected entry handles and estimated bytes; never derive deletion target from display name alone.
+
+Persist opaque URIs/handles securely and validate them before operations. Avoid storing raw file contents.
+
+## 7. Scan and aggregation flow
+
+```mermaid
+sequenceDiagram
+  participant U as User
+  participant UI as Compose UI
+  participant VM as ViewModel
+  participant UC as Scan Use Case
+  participant P as Storage Provider
+  participant DB as Room
+  U->>UI: Start scan
+  UI->>VM: Scan intent
+  VM->>UC: Start with selected scope
+  UC->>P: Enumerate entries (stream/batches)
+  loop Entries
+    P-->>UC: Entry metadata / recoverable issue
+    UC->>DB: Persist batch / update aggregate
+    UC-->>VM: Progress state
+    VM-->>UI: Render progress
+  end
+  UC->>DB: Mark snapshot complete or partial
+  UC-->>VM: Final scan result
+  VM-->>UI: Show result and coverage
+```
+
+### Scanning rules
+- Perform I/O off the main thread.
+- Prefer streaming or bounded batches.
+- Support cancellation cooperatively.
+- Track visited document IDs/URIs when necessary to avoid provider cycles or duplicate enumeration.
+- Handle races where entries disappear during a scan.
+- Never follow arbitrary symbolic links if a filesystem provider exposes them without a clear safe policy.
+- Aggregate bytes once per file. Parent totals are computed from descendants, not by summing both parent and child directory rows.
+- Mark parent totals incomplete when descendants were skipped or failed.
+- Persist the last successful snapshot separately from an in-progress scan.
+- Define whether the scan is a point-in-time approximation; concurrent file changes can make totals drift.
+
+## 8. Treemap and list rendering
+
+The folder list uses measured bytes to calculate bar proportion:
+
+`proportion = itemBytes / parentMeasuredBytes`
+
+Guard zero/unknown denominators and clamp display values. The treemap uses the same byte model and a deterministic layout algorithm (e.g. squarified treemap) implemented in Kotlin or a small UI-independent module.
+
+For very large trees:
+- Render only the current scope or a bounded number of visible nodes.
+- Aggregate small entries into an "Other" bucket only if the UI clearly labels that aggregation.
+- Provide list navigation as the accessible and precise alternative.
+- Do not keep all Compose nodes alive for every scanned file.
+
+## 9. Deletion architecture
+
+Deletion is a separate domain use case and must not be hidden inside scanning.
+
+1. User selects exact entries.
+2. App validates that handles still refer to the selected entries and that source capabilities permit deletion.
+3. App shows a review of names, count, and estimated bytes.
+4. App requests confirmation.
+5. Provider executes the correct platform flow:
+   - SAF: document provider delete operation, with result handling.
+   - MediaStore: use user-consent APIs such as `MediaStore.createDeleteRequest()` on supported Android versions when required.
+   - Broad filesystem: perform only when the special access is currently granted and the target is within permitted scope.
+6. Report per-item success/failure where possible.
+7. Invalidate or update affected scan entries and prompt for rescan.
+
+No permanent-delete operation may be triggered by tapping a treemap rectangle or opening a file.
+
+## 10. Persistence
+
+Room tables may include:
+- `scan_session`
+- `storage_entry`
+- `scan_issue`
+- `granted_tree` (URI and grant metadata, with lifecycle validation)
+
+DataStore may include:
+- last selected view (list/treemap)
+- sort order
+- onboarding explanation version
+- optional scan preferences
+
+Avoid storing every provider-specific transient object. Use stable normalized identifiers and provider handles.
+
+For large scans, benchmark database batch size and indexing. Consider pruning old snapshots and provide a clear policy; do not silently delete user files as part of cache cleanup.
+
+## 11. Error and capability model
+
+Normalize provider exceptions into domain outcomes such as:
+- access denied/revoked
+- entry unavailable
+- unsupported operation
+- volume unavailable
+- provider I/O failure
+- deletion denied
+- cancelled
+
+Capability evaluation must be centralized. UI must not infer permission state from stale cached booleans.
+
+## 12. Security, privacy, and logging
+
+- No network permission unless a separately approved feature requires it.
+- Do not add analytics/crash reporting SDKs by default.
+- Do not log complete paths or file names in release builds.
+- Do not upload directory trees.
+- Treat SAF URIs as opaque identifiers; do not assume they map to raw filesystem paths.
+- Keep broad permission isolated and auditable.
+- Confirm deletion and handle partial outcomes honestly.
+
+## 13. Build, test, and deployment
+
+- Android Studio / Gradle Kotlin DSL.
+- Select compile/target SDK based on current stable SDK and policy at implementation time.
+- Use Android emulator plus physical-device testing for SAF and removable storage; emulator-only tests cannot fully validate OEM document providers.
+- Build debug and release variants.
+- Do not sign a release with developer credentials or publish it unless explicitly authorized.
+
+## 14. Architecture decision records
+
+### ADR-001: Native Kotlin rather than cross-platform
+**Decision:** Kotlin + Android Jetpack.  
+**Reason:** Storage access is deeply coupled to Android framework APIs and permission/version behavior. A cross-platform UI would not remove this complexity and may add plugin/bridge dependencies.
+
+### ADR-002: Least-privilege access first
+**Decision:** SAF and MediaStore are baseline paths; All files access is optional.  
+**Reason:** User asked to minimize permissions. Android and Google Play require privacy-preserving alternatives to be considered before broad access.
+
+### ADR-003: No backend
+**Decision:** Local-only architecture.  
+**Reason:** No cloud, account, sync, or remote processing requirement exists. A backend would add cost and expose sensitive metadata without product benefit.
+
+### ADR-004: Keep scanning and deletion separate
+**Decision:** Distinct use cases and provider capabilities.  
+**Reason:** Read access does not imply delete access; deletion has additional consent and failure semantics.
+
+### ADR-005: Preserve partial-result semantics
+**Decision:** Scan records include coverage completeness and issues.  
+**Reason:** Android access restrictions make a single unqualified "total storage analyzed" misleading.
+
+## 15. External technical references
+
+- Android data storage overview: https://developer.android.com/training/data-storage
+- SAF documents and files: https://developer.android.com/training/data-storage/shared/documents-files
+- Storage use cases: https://developer.android.com/training/data-storage/use-cases
+- MediaStore reference: https://developer.android.com/reference/android/provider/MediaStore
+- Google Play All files access policy: https://support.google.com/googleplay/android-developer/answer/10467955

@@ -1,0 +1,275 @@
+# Implementation Plan
+
+## Development strategy
+
+Implement in dependency order. The application is not implemented in this documentation package. Each milestone below defines the work expected of the coding agent.
+
+## Milestone 0 — Repository and environment reconnaissance
+
+**Objective:** Understand the existing repository and validate the Android toolchain before changing files.
+
+**Prerequisites:** Access to the project workspace.
+
+**Scope / expected files:**
+- Inspect Git state/history, existing files, Gradle wrapper, Android Studio/SDK availability.
+- Determine OS, JDK, Gradle, Android Gradle Plugin compatibility, installed SDK platforms, emulator/device availability.
+- Create `.gitignore` if missing, without overwriting existing user rules.
+- Record initial decisions in `.agent/STATE.md`.
+
+**Dependencies:** None.
+
+**Tests / verification:**
+- Confirm existing project builds before modification if it is an Android project.
+- Confirm toolchain versions and SDK availability.
+
+**Completion criteria:**
+- Existing user changes preserved.
+- Toolchain and repository state recorded.
+- Any genuine blocker documented.
+
+## Milestone 1 — Project skeleton and build foundation
+
+**Objective:** Establish a minimal buildable native Android application.
+
+**Expected files/components:**
+- Gradle Kotlin DSL configuration.
+- App module and manifest.
+- Kotlin application entry point.
+- Compose theme and empty navigation/screen shell.
+- Initial dependency/version catalog if appropriate.
+
+**Dependencies:** Milestone 0.
+
+**Tests / verification:**
+- Clean debug build.
+- Install and launch on emulator/device where available.
+- Confirm no broad storage access is requested at startup.
+
+**Completion criteria:**
+- App builds and launches.
+- Dependency versions are compatible and documented.
+- No unnecessary permissions or network dependencies are present.
+
+## Milestone 2 — Domain models and storage capability abstraction
+
+**Objective:** Define stable domain contracts before implementing provider-specific traversal.
+
+**Expected components:**
+- Storage location, entry, scan session, scan issue, access capability, deletion request/result models.
+- `StorageProvider` interface and repository boundary.
+- Central access capability evaluator.
+- Error/result taxonomy.
+
+**Dependencies:** Milestone 1.
+
+**Tests / verification:**
+- Unit tests for model invariants, size formatting, aggregation semantics, and capability mapping.
+- Verify unknown size is not conflated with zero.
+
+**Completion criteria:**
+- Provider-specific APIs are isolated behind testable interfaces.
+- The domain layer does not depend on Compose.
+
+## Milestone 3 — Least-privilege SAF scanning
+
+**Objective:** Deliver useful directory analysis through user-selected directory access.
+
+**Expected components:**
+- SAF directory picker integration.
+- Persisted URI permission management.
+- SAF provider enumeration.
+- Bounded scan pipeline, progress, cancellation, issue reporting.
+- Initial directory list and navigation.
+
+**Dependencies:** Milestone 2.
+
+**Tests / verification:**
+- Unit tests using fake provider.
+- Instrumentation tests for selecting, reopening, and revoking a tree.
+- Test unreadable/disappearing entries and cancellation.
+- Test nested directories and known fixture sizes.
+
+**Completion criteria:**
+- User can select a directory and scan accessible descendants without broad storage permission.
+- Scope and limitations are visible.
+- Scan does not block the UI.
+
+## Milestone 4 — Persistence and scan lifecycle
+
+**Objective:** Preserve the last successful scan and make scan state robust across process recreation.
+
+**Expected components:**
+- Room entities/DAOs and migrations.
+- DataStore preferences.
+- Snapshot lifecycle and stale-result indication.
+- Batch persistence and old-snapshot retention policy.
+
+**Dependencies:** Milestone 3.
+
+**Tests / verification:**
+- Database tests for complete, partial, cancelled, and failed sessions.
+- Migration tests where applicable.
+- Restart/reload tests.
+
+**Completion criteria:**
+- Last successful scan is recoverable.
+- In-progress/failed scan cannot overwrite a valid snapshot as if complete.
+- Timestamp and scan scope are shown.
+
+## Milestone 5 — Overview, folder browser, and visualization
+
+**Objective:** Implement the core user experience shown in the references.
+
+**Expected components:**
+- Storage overview.
+- Ranked folder list with proportional bars and item counts.
+- Breadcrumb/current-path navigation.
+- File listing and sorting.
+- Treemap view.
+- Empty, loading, partial, and error states.
+- Accessibility semantics and list alternative.
+
+**Dependencies:** Milestone 3; persistence from Milestone 4 recommended.
+
+**Tests / verification:**
+- Compose UI tests for navigation, sorting, and state rendering.
+- Test bar/treemap proportionality against deterministic fixture data.
+- Test large lists and font scaling.
+
+**Completion criteria:**
+- User can navigate from selected root into child directories.
+- Folder sizes and counts are correctly labelled.
+- List and treemap represent the same measured dataset.
+- Incomplete scans are not visually presented as complete.
+
+## Milestone 6 — Optional broad access and volume discovery
+
+**Objective:** Add optional broad shared-storage traversal only if it is viable for the intended distribution.
+
+**Expected components:**
+- Pre-permission disclosure screen.
+- Settings intent and resume-state recheck for All files access.
+- Filesystem provider guarded by actual access capability.
+- Storage volume discovery and removable volume handling where supported.
+- Policy/distribution note in release documentation.
+
+**Dependencies:** Milestones 2–5.
+
+**Tests / verification:**
+- Test declining, granting, and revoking special access.
+- Test unsupported/protected locations.
+- Test removable volume removal if hardware is available.
+- Verify manifest does not declare unnecessary permissions.
+- Review current Google Play policy before release.
+
+**Completion criteria:**
+- Limited mode remains useful when broad access is denied.
+- Broad mode is never requested without explicit user action.
+- Coverage disclosure is accurate.
+- If policy/distribution is unresolved, feature remains disabled or behind a documented build decision.
+
+## Milestone 7 — File deletion
+
+**Objective:** Let users delete explicitly selected accessible files safely.
+
+**Expected components:**
+- Selection state and review UI.
+- Provider-specific delete capability.
+- SAF delete implementation.
+- MediaStore deletion consent flow for applicable media.
+- Optional filesystem delete path when broad access permits.
+- Per-item result handling and cache invalidation.
+
+**Dependencies:** Milestones 2, 3, and 5; broad access path only for filesystem-specific operations.
+
+**Tests / verification:**
+- Unit tests for selection validation and partial outcomes.
+- Instrumentation tests for user consent and deletion denial.
+- Verify unrelated files remain untouched.
+- Verify UI does not claim deletion when operation fails.
+
+**Completion criteria:**
+- No deletion without explicit confirmation.
+- Deletion is scoped to exact selected handles.
+- Success/failure is accurately reported.
+- Results are refreshed or marked stale.
+
+## Milestone 8 — Hardening, compatibility, and performance
+
+**Objective:** Validate behavior across realistic device conditions and large directory trees.
+
+**Expected components:**
+- Performance optimizations supported by measurements.
+- Error-state polish.
+- Background execution strategy if required by observed scan duration.
+- Memory bounds and database tuning.
+- Accessibility and localization readiness.
+
+**Dependencies:** Milestones 1–7.
+
+**Tests / verification:**
+- Large fixture scan and memory profiling.
+- Minimum and modern Android version checks.
+- Physical-device SAF/provider testing.
+- Regression suite.
+- Security/privacy review.
+
+**Completion criteria:**
+- No known main-thread I/O.
+- Scan cancellation and failure recovery work.
+- Critical workflows pass on target devices.
+- Limitations are documented.
+
+## Milestone 9 — Release readiness and final verification
+
+**Objective:** Produce a reproducible, honest release candidate.
+
+**Expected components:**
+- Updated README and technical docs.
+- Requirement traceability matrix.
+- Release build configuration.
+- Permission/distribution declaration notes.
+- Final local Git checkpoint.
+
+**Dependencies:** All prior milestones.
+
+**Tests / verification:**
+- Build debug and release variants.
+- Run unit, integration, and UI tests available in the environment.
+- Verify acceptance tests AT-001 through AT-014.
+- Inspect manifest and dependency list.
+- Confirm no secrets or remote Git configuration.
+
+**Completion criteria:**
+- Every requirement is classified with evidence.
+- Known limitations and untested environments are disclosed.
+- Build/test results are recorded.
+- No publication or upload occurs without explicit authorization.
+
+## Requirement-to-milestone mapping
+
+| Requirements | Primary milestone |
+|---|---|
+| FR-001 to FR-006 | 3, 5 |
+| FR-007 to FR-010 | 3, 6 |
+| FR-011, FR-017, FR-018 | 5 |
+| FR-012 to FR-014 | 7 |
+| FR-015 | 6 |
+| FR-016 | 4 |
+| FR-019, FR-020 | 3, 6, 8 |
+| NFR / SEC | All; final audit in 8–9 |
+
+## Final verification checklist
+
+- [ ] Fresh install has no broad permission prompt.
+- [ ] SAF folder selection and persistent grant work.
+- [ ] Directory sizes and counts match test fixtures.
+- [ ] Inaccessible descendants produce partial/incomplete status.
+- [ ] List, breadcrumb, and treemap navigation work.
+- [ ] Scan cancellation preserves last successful snapshot.
+- [ ] Deletion requires confirmation and respects provider consent.
+- [ ] Denied/failed deletion is not reported as success.
+- [ ] Large scan does not freeze UI or exhaust memory.
+- [ ] Permission state is rechecked after returning from Settings.
+- [ ] Unit, integration, UI, and available device tests are recorded.
+- [ ] Git remains local, no remote is configured, and no secrets are committed.
