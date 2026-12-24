@@ -19,11 +19,16 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -66,12 +71,21 @@ fun BrowserScreen(state: UiState, vm: MainViewModel) {
             modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            TextButton(onClick = { vm.navigateUp() }) { Text("Back") }
-            TextButton(
+            IconButton(onClick = { vm.navigateUp() }) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Back"
+                )
+            }
+            IconButton(
                 onClick = { vm.navigateUpOneFolder() },
-                enabled = browser.ancestors.size > 1,
-                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
-            ) { Text("Up") }
+                enabled = browser.ancestors.size > 1
+            ) {
+                Icon(
+                    imageVector = Icons.Default.KeyboardArrowUp,
+                    contentDescription = "Up one folder"
+                )
+            }
             Column(Modifier.weight(1f)) {
                 Text(
                     current?.name ?: session?.rootName ?: "Results",
