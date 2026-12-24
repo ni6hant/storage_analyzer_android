@@ -56,7 +56,7 @@ Status legend:
 | NFR-006 Reliability | Verified | Failed/cancelled root scans discard rows and keep the last completed snapshot (`ScanEngineTest`, `StorageRepositoryInstrumentedTest`); revocation handled on device. |
 | NFR-007 Privacy | Verified | No `INTERNET` permission, no network code, no analytics SDK, no file content reads. Scans stay in the local Room database. |
 | NFR-008 Accessibility | Partially verified | Clickable rows have action labels, checkboxes have descriptions, treemap exposes a content description and the list view is the accessible alternative. TalkBack and font scaling were not tested. |
-| NFR-009 Compatibility | Partially verified | minSdk 26, compile/target 35. Tested on Android 16 (API 36) device only. Android 8, 10 and 11 were not available for testing. |
+| NFR-009 Compatibility | Partially verified | minSdk 26, compile/target 36. Tested on Android 16 (API 36) device only. Android 8, 10 and 11 were not available for testing. |
 | NFR-010 Maintainability | Verified | `core`, `domain`, `data`, `ui` packages; domain has no Android imports; provider and deletion boundaries isolated. |
 
 ## Security and privacy requirements

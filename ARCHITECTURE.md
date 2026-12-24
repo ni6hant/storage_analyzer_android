@@ -312,7 +312,7 @@ Capability evaluation must be centralized. UI must not infer permission state fr
 ### ADR-006: Single `:app` module, version pins matched to the verified toolchain
 - **Decision:** One `:app` module; AGP 8.10.1, Gradle 8.11.1, Kotlin 2.0.21, Compose BOM 2025.05.00, Room 2.7.1, KSP 2.0.21-1.0.28, DataStore 1.1.7.
 - **Reason:** These versions were verified compatible and available in the build environment. The copied template references to a second module (`:engine`, `BihariLudo`) were removed from `settings.gradle.kts`; the user's root plugin versions, `gradle.properties` and release scripts were kept.
-- **Android levels:** `minSdk` 26, `compileSdk`/`targetSdk` 35 (SDK 35 installed; device under test runs API 36).
+- **Android levels:** `minSdk` 26, `compileSdk`/`targetSdk` 36 (SDK 36 installed; device under test runs API 36). Google Play requires target API 36 or higher for new releases.
 
 ### ADR-007: Scan finalization only on success
 - **Decision:** A scan writes entry batches directly to Room, but the session row is inserted only in `finalizeSession`. Cancelled or failed scans call `discardSession`, which removes the session's rows. A partial scan (completed with issues) is saved with status `PARTIAL`. Only the newest snapshot per location is kept, capped at 8 sessions total.

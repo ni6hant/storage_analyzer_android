@@ -133,7 +133,7 @@ Debug APK output: `app/build/outputs/apk/debug/app-debug.apk`. Release builds an
 
 - Kotlin 2.0.21, Jetpack Compose (BOM 2025.05.00) + Material 3, Coroutines/Flow.
 - Android Gradle Plugin 8.10.1, Gradle 8.11.1 wrapper, JDK 17 bytecode.
-- `compileSdk`/`targetSdk` 35, `minSdk` 26.
+- `compileSdk`/`targetSdk` 36, `minSdk` 26.
 - Room 2.7.1 with KSP 2.0.21-1.0.28; DataStore Preferences 1.1.7.
 - No Hilt (constructor injection is enough), no backend, no analytics, no network permission.
 
