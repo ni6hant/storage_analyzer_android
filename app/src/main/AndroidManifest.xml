@@ -3,21 +3,13 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <!--
-      Permission model (NFR-002, SEC-002, product-owner override in ADR-012):
+      Permission model (NFR-002, SEC-002, product-owner override in ADR-012, ADR-013):
       - On first launch, the app opens the Android Settings screen for All files access
         (MANAGE_EXTERNAL_STORAGE) on Android 11+. The user still turns it on in Settings.
-      - SAF folder access needs no storage permission.
-      - MediaStore mode requests media read permission at the time the user starts it.
-      - MANAGE_EXTERNAL_STORAGE is declared for broad storage analysis. Folder access and
-        indexed media stay available if it is declined. Google Play approval for this
-        permission is not guaranteed (SEC-003).
+      - MANAGE_EXTERNAL_STORAGE is the only storage permission. Unused media read
+        permissions were removed so Play Console does not ask for photo/video declarations.
+      - Google Play approval for this permission is not guaranteed (SEC-003).
     -->
-    <uses-permission
-        android:name="android.permission.READ_EXTERNAL_STORAGE"
-        android:maxSdkVersion="32" />
-    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
-    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
-    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
     <uses-permission
         android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
         tools:ignore="ScopedStorage" />

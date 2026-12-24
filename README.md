@@ -142,7 +142,7 @@ Debug APK output: `app/build/outputs/apk/debug/app-debug.apk`. Release builds an
 
 - On the first launch, the app opens Android Settings for All files access (`MANAGE_EXTERNAL_STORAGE`) on Android 11+. The user turns it on there. The request is recorded and is not repeated on later launches. This is a product-owner override of SEC-002/NFR-002; see ADR-012 and ADR-013 in [ARCHITECTURE.md](ARCHITECTURE.md).
 - All files access is required for the app's core feature. Android 8-10 have no All files access; on those versions the app shows an unsupported message.
-- The manifest still declares media read permissions for old flows; the app UI no longer uses SAF or MediaStore modes. Google Play approval for `MANAGE_EXTERNAL_STORAGE` is required for distribution and is not guaranteed.
+- The manifest declares only `MANAGE_EXTERNAL_STORAGE`. Unused media read permissions (`READ_EXTERNAL_STORAGE`, `READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO`, `READ_MEDIA_AUDIO`) were removed; the app UI does not use SAF or MediaStore modes. Google Play approval for `MANAGE_EXTERNAL_STORAGE` is required for distribution and is not guaranteed.
 
 ### Verification status
 
