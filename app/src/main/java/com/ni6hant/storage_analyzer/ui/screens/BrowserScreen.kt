@@ -55,9 +55,6 @@ import com.ni6hant.storage_analyzer.ui.MainViewModel
 import com.ni6hant.storage_analyzer.ui.UiState
 import com.ni6hant.storage_analyzer.ui.sourceLabel
 
-private val BarColor = Color(0xFF2E7D32)
-private val BarTrack = Color(0xFFDDE5D8)
-
 @Composable
 fun BrowserScreen(state: UiState, vm: MainViewModel) {
     val browser = state.browser
@@ -88,6 +85,7 @@ fun BrowserScreen(state: UiState, vm: MainViewModel) {
             if (session != null && session.issueCount > 0) {
                 TextButton(onClick = { vm.setIssuesDialogVisible(true) }) { Text("Issues (${session.issueCount})") }
             }
+            TextButton(onClick = { vm.openSettings() }) { Text("Settings") }
         }
 
         // Breadcrumb / current path (FR-004)
@@ -111,6 +109,7 @@ fun BrowserScreen(state: UiState, vm: MainViewModel) {
                             maxLines = 1,
                             modifier = Modifier.padding(horizontal = 6.dp)
                         )
+
                     } else {
                         TextButton(
                             onClick = { vm.navigateTo(ancestor.id) },
@@ -313,6 +312,8 @@ private fun EntryRow(
         isSelected -> "Unselect file"
         else -> "Select file"
     }
+    val barColor = MaterialTheme.colorScheme.primary
+    val barTrack = MaterialTheme.colorScheme.surfaceVariant
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -379,14 +380,14 @@ private fun EntryRow(
                 .fillMaxWidth()
                 .height(5.dp)
                 .clip(RoundedCornerShape(3.dp))
-                .background(BarTrack)
+                .background(barTrack)
         ) {
             if (proportion > 0f) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(proportion)
                         .height(5.dp)
-                        .background(BarColor)
+                        .background(barColor)
                 )
             }
         }

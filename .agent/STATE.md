@@ -1,7 +1,7 @@
 # Agent Implementation State
 
 ## Project status
-- **Phase:** Initial release implemented and verified; first-launch All files access request added (product-owner override, ADR-012).
+- **Phase:** App focused on All files access only (ADR-013); permission gate, auto-scan/auto-open tree, Settings with themes.
 - **Overall status:** Complete for documented scope. Known unverified platform flows are listed in `TRACEABILITY.md`.
 - **Build status:** `./gradlew assembleDebug testDebugUnitTest` passes. Debug APK at `app/build/outputs/apk/debug/app-debug.apk`.
 - **Test status:** 34 JVM unit tests pass; 11 instrumentation/UI tests pass on Xiaomi M2101K6P (Android 16, API 36).
@@ -11,20 +11,20 @@
 - Single `:app` Android project: Kotlin 2.0.21, Compose BOM 2025.05.00 + Material 3, AGP 8.10.1, Gradle 8.11.1 wrapper, compile/targetSdk 35, minSdk 26, Room 2.7.1 (KSP 2.0.21-1.0.28), DataStore 1.1.7.
 - Core/domain: models, size formatter, entry sorter, squarified treemap layout, capability mapper, iterative cancellable scan engine with batching/issue tracking/cycle detection, deletion use case.
 - Data: Room entities/DAOs/repository (snapshots, entries, issues, granted trees), DataStore preferences, AccessManager, SAF provider, MediaStore virtual-tree provider, broad filesystem provider, Android deletion port with MediaStore consent support.
-- UI: single-activity Compose app with Overview, Browser (list + treemap + breadcrumbs + filter/sort + file selection), Access screen, deletion review/result dialogs, media and All files explanation dialogs, progress/partial/stale/empty states.
+- UI: single-activity Compose app with permission gate / Overview, Browser (list + treemap + breadcrumbs + filter/sort + file selection), Settings (theme: Auto, Dark, White, Black (AMOLED)), deletion review/result dialogs, progress/partial/stale/empty states. Access screen, Folder Access (SAF) and Indexed Media were removed from the UI/flow.
 - Tests: unit tests for all pure logic; instrumented Room repository tests; provider boundary tests; Compose UI tests for overview and access.
 - Docs: README updated, `TRACEABILITY.md` added, ADR-006..011 added to `ARCHITECTURE.md`, status added to `IMPLEMENTATION.md`.
 
 ## Verification evidence
 - `./gradlew assembleDebug testDebugUnitTest`: passed (CapabilityMapper 5, DeleteSelectedFilesUseCase 5, EntrySorter 5, ScanEngine 9, SizeFormatter 5, TreemapLayout 5 = 34).
 - `./gradlew connectedDebugAndroidTest`: passed on M2101K6P Android 16 (AppUiTest + StorageRepositoryInstrumentedTest + ProvidersInstrumentedTest = 11).
-- First-launch All files access check (debug APK, fresh data, Android 16): launch opened `com.android.settings/.spa.SpaActivity` with "Allow access to manage all files"; pressing Back returned to Storage Analyzer; force-stop and relaunch stayed on the overview and did not open Settings again; card text read "Needed for full storage analysis" and "Status: not granted"; no fatal exceptions.
+- ADR-013 device check (debug APK, fresh data, Android 16): launch opened Android Settings for All files access; Back showed the permission gate with no Folder Access or Indexed Media. After access was granted, the app auto-scanned Internal shared storage (46.1 GB, 1890 files, 94 folders, 2 issues) and opened the folder tree. Browser Settings opened the Settings screen with Auto, Dark, White, Black (AMOLED). A screenshot after selecting Black (AMOLED) showed a pure black background. Auto was selected again afterwards. No fatal exceptions.
 - Manual device check (debug APK, before ADR-012): fresh launch shows no permission prompt; MediaStore scan with temporary adb grant produced 600 MB, 666 files, 23 folders; opened `DCIM > Camera`; treemap rendered same item count; selected one file; review dialog showed exact name and 3.35 MB; after force-stop/restart the last scan was still shown; revoking media permission showed the cached-results warning; no fatal exceptions. App data cleared and media permissions revoked afterwards. One real photo was never deleted.
 
 ## Important decisions
 - Scan session row is inserted only on successful finalization; cancelled/failed scans discard rows and keep the last completed snapshot.
 - MediaStore is a virtual folder tree (`mediastore://dir/...`) and is labelled as indexed media only, not a full folder scan.
-- All files access is offered only on Android 11+. Per product-owner override (ADR-012), first launch on Android 11+ opens Android Settings for All files access when it is not granted; a DataStore flag prevents a repeat. SAF folder access and indexed media still work if it is declined. Play approval is not assumed.
+- All files access is required on Android 11+ (product-owner overrides ADR-012/ADR-013). First launch opens Android Settings for All files access; a DataStore flag prevents a repeat. If declined, a permission gate with a retry button stays. When granted, the app scans the primary volume and opens the tree when done; later launches open the last saved tree at once. Android 8-10 show an unsupported message. SAF/MediaStore provider code and tests remain in the data layer but no UI/ViewModel path uses them.
 - Unknown file size is `null`, never zero; affected ancestors are marked incomplete and scans become `PARTIAL`.
 - UI navigation uses a sealed `Screen` state + BackHandler (no Navigation Compose dependency).
 - Template root name `BihariLudo` and `:engine` include were removed from `settings.gradle.kts`; user's root plugin versions, `gradle.properties`, `built_version.bat` and `signing.init.gradle` were kept.

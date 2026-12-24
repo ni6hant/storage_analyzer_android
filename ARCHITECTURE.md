@@ -334,6 +334,11 @@ Capability evaluation must be centralized. UI must not infer permission state fr
 - **Decision:** Pure JVM unit tests cover formatting, sorting, capability mapping, treemap layout, scan engine with a fake reader/sink, and deletion use case with a fake port. Room repository and provider boundary behavior run as instrumentation tests on the connected device; Compose UI tests cover overview and access screens.
 - **Reason:** Domain logic is fully testable without Android; platform integration is verified where a device is available.
 
+### ADR-013: Focus the app on All files access only, auto-open the tree, add theme settings
+- **Decision:** Remove Folder Access (SAF) and Indexed Media from the app UI and flow. The app requests All files access on first launch, shows a permission gate if it is not granted, and on Android 8-10 shows an unsupported message. When access is granted, it scans the primary volume and opens the folder tree when the scan finishes; later launches open the last saved tree at once. The Access screen is removed. The top-row Settings button opens a Settings screen with theme options: Auto, Dark, White, Black (AMOLED), saved in DataStore.
+- **Reason:** Product owner request: keep the app laser-focused on the core value (storage analysis).
+- **Consequences:** SAF and MediaStore provider classes and their tests remain in the data layer for now, but no UI or ViewModel path uses them. `SourceType` keeps its enum values so existing stored sessions and domain tests remain valid. Android 11+ is required for the app to work.
+
 ### ADR-012: Request All files access on first launch (product-owner override)
 - **Decision:** On the first launch on Android 11+, if All files access is not granted, the app opens `ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION` right away. A DataStore flag (`first_launch_access_prompted`) records that the request was shown so it does not repeat on later launches. The user still enables the permission in Android Settings. If it is declined, SAF folder access and indexed media still work.
 - **Reason:** The product owner stated that full storage analysis is the core feature and asked for the system access request on first open. This overrides the original SEC-002/NFR-002/AT-001 rule ("never request at launch").

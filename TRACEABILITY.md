@@ -1,6 +1,6 @@
 # Requirement Traceability
 
-Updated: 2026-12-23. Evidence means an observed test run or a manual device check.
+Updated: 2026-12-24. Evidence means an observed test run or a manual device check.
 Code presence alone is not counted as verified.
 
 Status legend:
@@ -15,7 +15,8 @@ Status legend:
 |---|---|---|
 | Debug build + unit tests | `./gradlew assembleDebug testDebugUnitTest` | Passed. 34 unit tests in 6 classes. APK at `app/build/outputs/apk/debug/app-debug.apk`. |
 | Device tests | `./gradlew connectedDebugAndroidTest` on Xiaomi M2101K6P, Android 16 (API 36) | Passed. 11 tests: UI (2), Room repository (6), provider boundaries (3). |
-| Manual device run | Debug APK installed on M2101K6P, Android 16 | Fresh launch after ADR-012 opens the Android Settings page for All files access on first launch; Back returns to the overview, and the next launch does not open Settings again. Read-only MediaStore scan (temporary permission grant, revoked after): 600 MB, 666 files, 23 folders. Navigation into `DCIM > Camera`, treemap render, file inspection, selection bar, and delete review dialog observed. Restart showed cached last scan. Revoking media permission showed the cached-results warning. No crashes in logcat. App data cleared and media permissions revoked after the check. |
+| Manual device run (current build) | Debug APK installed on M2101K6P, Android 16 | Fresh launch opens Android Settings for All files access; Back shows the permission gate (no Folder Access or Indexed Media). After granting access, the app scanned Internal shared storage automatically (46.1 GB, 1890 files, 94 folders, 2 issues) and opened the folder tree. Settings from the tree shows Auto, Dark, White, Black (AMOLED); Black (AMOLED) showed a pure black background with a dark card; Auto stayed selectable. No crashes in logcat. |
+| Manual device run (earlier build) | Debug APK installed on M2101K6P, Android 16 | Read-only MediaStore scan (temporary permission grant, revoked after): 600 MB, 666 files, 23 folders. Navigation into `DCIM > Camera`, treemap render, file inspection, selection bar, and delete review dialog observed. Restart showed cached last scan. Revoking media permission showed the cached-results warning. No crashes in logcat. |
 | Release build | Not run | Per user instruction, release builds are done manually by the user. |
 
 ## Functional requirements
@@ -94,6 +95,7 @@ Status legend:
 
 ## Product-owner overrides
 
+- **ADR-013 (2026-12-24):** Folder Access (SAF) and Indexed Media were removed from the app UI and flow. The app now requires All files access, auto-scans and opens the tree when access is granted, and has a Settings screen with theme options (Auto, Dark, White, Black (AMOLED)). Requirements FR-007, FR-008, FR-009, AT-002, and AT-007 that describe SAF/MediaStore/optional broad access no longer describe the product scope.
 - **ADR-012 (2026-12-24):** The product owner asked for the All files access request on first open because storage analysis is the core feature. This overrides SEC-002, the launch part of NFR-002, and AT-001. The original requirement text in `SRS.md` and `AGENT_PROMPT.md` is kept unchanged for history. The app opens Android Settings on first launch on Android 11+, does not repeat the request, and still works with SAF and indexed media if access is declined.
 
 ## Known limitations and deferred items

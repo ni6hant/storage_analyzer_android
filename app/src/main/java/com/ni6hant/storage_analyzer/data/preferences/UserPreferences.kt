@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.ni6hant.storage_analyzer.core.model.SortMode
+import com.ni6hant.storage_analyzer.core.model.ThemeMode
 import com.ni6hant.storage_analyzer.core.model.ViewMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -19,7 +20,8 @@ data class UserPrefs(
     val viewMode: ViewMode = ViewMode.LIST,
     val sortMode: SortMode = SortMode.SIZE_DESC,
     val allFilesDeclined: Boolean = false,
-    val onboardingVersion: Int = 0
+    val onboardingVersion: Int = 0,
+    val themeMode: ThemeMode = ThemeMode.AUTO
 )
 
 /** Small preferences only (ARCHITECTURE.md section 10). No paths or file names are stored here. */
@@ -31,7 +33,8 @@ class UserPreferences(context: Context) {
             viewMode = prefs[VIEW_MODE]?.let { runCatching { ViewMode.valueOf(it) }.getOrNull() } ?: ViewMode.LIST,
             sortMode = prefs[SORT_MODE]?.let { runCatching { SortMode.valueOf(it) }.getOrNull() } ?: SortMode.SIZE_DESC,
             allFilesDeclined = prefs[ALL_FILES_DECLINED] ?: false,
-            onboardingVersion = prefs[ONBOARDING_VERSION] ?: 0
+            onboardingVersion = prefs[ONBOARDING_VERSION] ?: 0,
+            themeMode = prefs[THEME_MODE]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: ThemeMode.AUTO
         )
     }
 
@@ -66,11 +69,16 @@ class UserPreferences(context: Context) {
         store.edit { it[ONBOARDING_VERSION] = version }
     }
 
+    suspend fun setThemeMode(mode: ThemeMode) {
+        store.edit { it[THEME_MODE] = mode.name }
+    }
+
     private companion object {
         val VIEW_MODE = stringPreferencesKey("view_mode")
         val SORT_MODE = stringPreferencesKey("sort_mode")
         val ALL_FILES_DECLINED = booleanPreferencesKey("all_files_declined")
         val FIRST_LAUNCH_ACCESS_PROMPTED = booleanPreferencesKey("first_launch_access_prompted")
         val ONBOARDING_VERSION = intPreferencesKey("onboarding_version")
+        val THEME_MODE = stringPreferencesKey("theme_mode")
     }
 }

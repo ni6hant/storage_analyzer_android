@@ -12,7 +12,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -30,12 +29,11 @@ import com.ni6hant.storage_analyzer.data.storage.VolumeRoot
 import com.ni6hant.storage_analyzer.ui.AccessUiState
 import com.ni6hant.storage_analyzer.ui.MainViewModel
 import com.ni6hant.storage_analyzer.ui.ScanUiState
-import com.ni6hant.storage_analyzer.ui.TreeUi
 import com.ni6hant.storage_analyzer.ui.UiState
-import com.ni6hant.storage_analyzer.ui.sourceLabel
 
 @Composable
-fun OverviewScreen(state: UiState, vm: MainViewModel, onPickFolder: () -> Unit) {
+fun OverviewScreen(state: UiState, vm: MainViewModel) {
+    val access = state.access
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -52,31 +50,77 @@ fun OverviewScreen(state: UiState, vm: MainViewModel, onPickFolder: () -> Unit) 
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            TextButton(onClick = { vm.openAccess() }) { Text("Access") }
+            TextButton(onClick = { vm.openSettings() }) { Text("Settings") }
         }
 
         if (state.scan.running) {
             ScanProgressCard(state.scan, onCancel = vm::cancelScan)
         }
 
-        state.lastSession?.let { session ->
-            LastScanCard(session, state.access.lastSessionAccessOk, vm)
+        when {
+            access.sdkInt < 30 -> UnsupportedCard()
+            !access.allFilesGranted -> PermissionGateCard(access, vm)
+            else -> {
+                state.lastSession?.let { session ->
+                    LastScanCard(session, access.lastSessionAccessOk, vm)
+                }
+                DeviceStorageCard(access)
+                access.volumes.forEach { volume ->
+                    VolumeCard(volume, state.scan.running, vm)
+                }
+                if (access.volumes.isEmpty()) {
+                    Text("No readable storage volumes found.", style = MaterialTheme.typography.bodySmall)
+                }
+                Text(
+                    "Sizes are logical lengths from accessible metadata, not disk block usage. A scan includes only content your access allows. Unknown sizes are shown as unknown, not zero.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
-
-        DeviceStorageCard(state.access)
-
-        SafCard(state.access, scanRunning = state.scan.running, vm = vm, onPickFolder = onPickFolder)
-
-        MediaCard(state.access, scanRunning = state.scan.running, vm = vm)
-
-        AllFilesCard(state.access, scanRunning = state.scan.running, vm = vm)
-
-        Text(
-            "Sizes are logical lengths from accessible metadata, not disk block usage. A scan includes only content your access allows. Unknown sizes are shown as unknown, not zero.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun PermissionGateCard(access: AccessUiState, vm: MainViewModel) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("All files access needed", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Storage Analyzer needs All files access to scan shared storage and show what uses space. Turn on \"Allow access to manage all files\" in Android Settings. The app checks the real state when you return.",
+                style = MaterialTheme.typography.bodyMedium
+            )
+            Text(
+                "The app reads file names and sizes only. No root. No network. File contents never leave your device.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                "Status: not granted" + if (access.allFilesDeclined) " (you chose not to enable it)" else "",
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Medium
+            )
+            Button(onClick = { vm.openAllFilesSettings() }) { Text("Allow access to manage all files") }
+            Text(
+                "Google Play restricts this permission to eligible apps and needs a declaration and review. Approval is not guaranteed.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun UnsupportedCard() {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("All files access needs Android 11 or newer", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Storage Analyzer analyzes shared storage through Android's All files access. This Android version does not offer it, so the app cannot analyze storage here.",
+                style = MaterialTheme.typography.bodyMedium
+            )
+        }
     }
 }
 
@@ -111,7 +155,7 @@ private fun LastScanCard(session: ScanSession, accessOk: Boolean, vm: MainViewMo
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Last scan", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(session.rootName, style = MaterialTheme.typography.titleMedium)
-            Text("${sourceLabel(session.sourceType)} • ${SizeFormatter.formatTimestamp(session.completedAt)}", style = MaterialTheme.typography.bodySmall)
+            Text(SizeFormatter.formatTimestamp(session.completedAt), style = MaterialTheme.typography.bodySmall)
             Text(session.scopeDescription, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(
                 "Measured: ${SizeFormatter.format(session.totalBytes)} in ${session.fileCount} files and ${session.dirCount} folders",
@@ -125,7 +169,7 @@ private fun LastScanCard(session: ScanSession, accessOk: Boolean, vm: MainViewMo
             )
             if (!accessOk) {
                 Text(
-                    "Access for this source is not currently granted. These cached results may be stale.",
+                    "Access is not currently granted. These cached results may be stale.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error
                 )
@@ -164,123 +208,23 @@ private fun DeviceStorageCard(access: AccessUiState) {
 }
 
 @Composable
-private fun SafCard(access: AccessUiState, scanRunning: Boolean, vm: MainViewModel, onPickFolder: () -> Unit) {
+private fun VolumeCard(volume: VolumeRoot, scanRunning: Boolean, vm: MainViewModel) {
     Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Folder access (no extra permission)", style = MaterialTheme.typography.titleMedium)
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("All files access: granted", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            val label = if (volume.removable) "${volume.name} (removable)" else volume.name
+            Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+            val total = volume.totalBytes
+            val free = volume.freeBytes
+            if (total != null && free != null) {
+                Text("${SizeFormatter.format(free)} free of ${SizeFormatter.format(total)}", style = MaterialTheme.typography.bodySmall)
+            }
             Text(
-                "Pick a folder with Android's folder picker. The app can read and scan only the folders you select. Protected system folders cannot be selected.",
+                "Scans this whole volume by folder. Protected system and app folders may stay inaccessible.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Button(onClick = onPickFolder) { Text("Add folder") }
-            if (access.trees.isEmpty()) {
-                Text("No folders added yet.", style = MaterialTheme.typography.bodySmall)
-            } else {
-                access.trees.forEachIndexed { index, tree ->
-                    if (index > 0) HorizontalDivider()
-                    TreeRow(tree, scanRunning, vm)
-                }
-            }
+            Button(onClick = { vm.startAllFilesScan(volume) }, enabled = !scanRunning) { Text("Scan this volume") }
         }
-    }
-}
-
-@Composable
-private fun TreeRow(tree: TreeUi, scanRunning: Boolean, vm: MainViewModel) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(tree.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-        val status = when {
-            !tree.readable -> "Access revoked. Remove it and add the folder again."
-            tree.deletable -> "Read and delete access"
-            else -> "Read-only access. Deletion is not available for this folder."
-        }
-        Text(
-            status,
-            style = MaterialTheme.typography.bodySmall,
-            color = if (tree.readable) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
-        )
-        Text(
-            "Last scanned: ${SizeFormatter.formatTimestamp(tree.lastScannedAt)}",
-            style = MaterialTheme.typography.bodySmall
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { vm.startSafScan(tree) }, enabled = tree.readable && !scanRunning) { Text("Scan") }
-            TextButton(onClick = { vm.removeSafTree(tree.uri) }) { Text("Remove") }
-        }
-    }
-}
-
-@Composable
-private fun MediaCard(access: AccessUiState, scanRunning: Boolean, vm: MainViewModel) {
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Indexed media", style = MaterialTheme.typography.titleMedium)
-            Text(
-                "Scan indexed images, video and audio through Android's media index. This is not a full folder scan: other files and folders are not included.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            val media = access.media
-            if (media.anyGranted) {
-                val partial = if (media.allGranted) "Granted" else "Partially granted (${media.granted.size} of ${media.permissions.size})"
-                Text("Media read permission: $partial", style = MaterialTheme.typography.bodySmall)
-                Button(onClick = { vm.onMediaScanClicked() }, enabled = !scanRunning) { Text("Scan indexed media") }
-            } else {
-                Text("Media read permission: not granted", style = MaterialTheme.typography.bodySmall)
-                Button(onClick = { vm.onMediaScanClicked() }, enabled = !scanRunning) { Text("Grant media access and scan") }
-            }
-        }
-    }
-}
-
-@Composable
-private fun AllFilesCard(access: AccessUiState, scanRunning: Boolean, vm: MainViewModel) {
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("All files access", style = MaterialTheme.typography.titleMedium)
-            Text(
-                "Needed for full storage analysis. It lets the app scan shared storage by folder without picking each folder. It is special system access, not root. Protected system and app folders may stay inaccessible. Google Play may not approve this permission.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            val capability = access.allFilesCapability
-            if (access.sdkInt < 30) {
-                Text("Not available on this Android version. Use folder access or indexed media.", style = MaterialTheme.typography.bodySmall)
-            } else if (capability?.granted == true) {
-                Text("Status: granted", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-                if (access.volumes.isEmpty()) {
-                    Text("No readable storage volumes found.", style = MaterialTheme.typography.bodySmall)
-                } else {
-                    access.volumes.forEach { volume ->
-                        VolumeRow(volume, scanRunning, vm)
-                    }
-                }
-                TextButton(onClick = { vm.openAllFilesSettings() }) { Text("Open system settings") }
-            } else {
-                Text("Status: not granted", style = MaterialTheme.typography.bodySmall)
-                if (access.allFilesDeclined) {
-                    Text(
-                        "You chose not to enable this. Folder access and indexed media still work. You can enable it later.",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-                Button(onClick = { vm.onAllFilesEnableClicked() }) { Text("Set up all files access") }
-            }
-        }
-    }
-}
-
-@Composable
-private fun VolumeRow(volume: VolumeRoot, scanRunning: Boolean, vm: MainViewModel) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        val label = if (volume.removable) "${volume.name} (removable)" else volume.name
-        Text(label, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-        val total = volume.totalBytes
-        val free = volume.freeBytes
-        if (total != null && free != null) {
-            Text("${SizeFormatter.format(free)} free of ${SizeFormatter.format(total)}", style = MaterialTheme.typography.bodySmall)
-        }
-        Button(onClick = { vm.startAllFilesScan(volume) }, enabled = !scanRunning) { Text("Scan this volume") }
     }
 }

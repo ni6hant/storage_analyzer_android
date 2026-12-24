@@ -1,14 +1,11 @@
 package com.ni6hant.storage_analyzer.ui
 
 import android.app.Application
-import android.content.IntentSender
-import android.net.Uri
 import android.os.Build
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.ni6hant.storage_analyzer.core.format.EntrySorter
 import com.ni6hant.storage_analyzer.core.format.SizeFormatter
-import com.ni6hant.storage_analyzer.core.model.AccessCapability
 import com.ni6hant.storage_analyzer.core.model.DeleteStatus
 import com.ni6hant.storage_analyzer.core.model.DeletionOutcome
 import com.ni6hant.storage_analyzer.core.model.DeletionSummary
@@ -20,9 +17,9 @@ import com.ni6hant.storage_analyzer.core.model.ScanSession
 import com.ni6hant.storage_analyzer.core.model.SortMode
 import com.ni6hant.storage_analyzer.core.model.SourceType
 import com.ni6hant.storage_analyzer.core.model.StorageEntry
+import com.ni6hant.storage_analyzer.core.model.ThemeMode
 import com.ni6hant.storage_analyzer.core.model.ViewMode
 import com.ni6hant.storage_analyzer.data.database.AppDatabase
-import com.ni6hant.storage_analyzer.data.database.GrantedTree
 import com.ni6hant.storage_analyzer.data.database.StorageRepository
 import com.ni6hant.storage_analyzer.data.preferences.UserPreferences
 import com.ni6hant.storage_analyzer.data.preferences.UserPrefs
@@ -30,9 +27,6 @@ import com.ni6hant.storage_analyzer.data.storage.AccessManager
 import com.ni6hant.storage_analyzer.data.storage.AndroidDeletionPort
 import com.ni6hant.storage_analyzer.data.storage.FileSystemStorage
 import com.ni6hant.storage_analyzer.data.storage.FileSystemVolumes
-import com.ni6hant.storage_analyzer.data.storage.MediaStoreStorage
-import com.ni6hant.storage_analyzer.data.storage.SafStorage
-import com.ni6hant.storage_analyzer.data.storage.SafUris
 import com.ni6hant.storage_analyzer.data.storage.VolumeRoot
 import com.ni6hant.storage_analyzer.domain.deletion.DeleteSelectedFilesUseCase
 import com.ni6hant.storage_analyzer.domain.scan.RunScanUseCase
@@ -63,8 +57,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private var prefsState = UserPrefs()
     private var scanJob: Job? = null
-    private var pendingConsentTargets: List<DeletionTarget> = emptyList()
-    private var pendingConsentRejected: List<DeletionOutcome> = emptyList()
+    private var autoOpenHandled = false
 
     init {
         viewModelScope.launch {
@@ -72,6 +65,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 prefsState = value
                 _state.update { s ->
                     s.copy(
+                        themeMode = value.themeMode,
                         access = s.access.copy(allFilesDeclined = value.allFilesDeclined),
                         browser = if (s.browser.sessionId == null) {
                             s.browser.copy(sortMode = value.sortMode, viewMode = value.viewMode)
@@ -89,66 +83,48 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val session = withContext(Dispatchers.IO) { repository.latestSession() }
             _state.update { it.copy(lastSession = session) }
             refreshAccessInternal()
-            if (shouldRequestAllFilesOnFirstLaunch()) {
+            val firstLaunch = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+                !accessManager.allFilesGranted() &&
+                prefs.consumeFirstLaunchAccessPrompt()
+            if (firstLaunch) {
                 _state.update { it.copy(pendingAllFilesSettings = true) }
             }
             _state.update { it.copy(loading = false) }
+            maybeAutoOpenTree()
         }
-    }
-
-    /**
-     * On the first launch, send the user straight to the All files access screen
-     * (Android 11+). The request is recorded so it is not repeated on later launches.
-     */
-    private suspend fun shouldRequestAllFilesOnFirstLaunch(): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
-        val firstLaunch = prefs.consumeFirstLaunchAccessPrompt()
-        return firstLaunch && !accessManager.allFilesGranted()
     }
 
     // ---------------------------------------------------------------- access
 
     fun refreshAccess() {
-        viewModelScope.launch { refreshAccessInternal() }
+        viewModelScope.launch {
+            refreshAccessInternal()
+            maybeAutoOpenTree()
+        }
     }
 
     private suspend fun refreshAccessInternal() {
         val sdk = Build.VERSION.SDK_INT
-        val savedTrees = withContext(Dispatchers.IO) { repository.trees() }
-        val treeUi = savedTrees.map { tree ->
-            val uri = runCatching { Uri.parse(tree.uri) }.getOrNull()
-            val cap: AccessCapability? = uri?.let { accessManager.safCapability(it) }
-            TreeUi(
-                uri = tree.uri,
-                name = tree.displayName,
-                readable = cap?.readable == true,
-                deletable = cap?.deletable == true,
-                lastScannedAt = tree.lastScannedAt
-            )
-        }
-        val mediaState = accessManager.mediaPermissionState()
-        val allFilesCap = accessManager.allFilesCapability()
-        val mediaCap = accessManager.mediaCapability()
-        val volumes = if (allFilesCap.granted) {
+        val granted = accessManager.allFilesGranted()
+        val volumes = if (granted) {
             withContext(Dispatchers.IO) { fileSystemVolumes.mountedVolumes() }
         } else {
             emptyList()
         }
         val last = _state.value.lastSession
-        val lastAccessOk = when (last?.sourceType) {
-            null -> true
-            SourceType.SAF -> treeUi.firstOrNull { it.uri == last.locationKey }?.readable == true
-            SourceType.MEDIA_STORE -> mediaState.anyGranted
-            SourceType.ALL_FILES -> allFilesCap.granted
-        }
+        val lastAccessOk = last == null || granted
         _state.update { s ->
+            val shouldLeaveBrowser = !granted && s.screen == Screen.Browser
             s.copy(
+                screen = if (shouldLeaveBrowser) Screen.Overview else s.screen,
+                browser = if (shouldLeaveBrowser) {
+                    BrowserUiState(sortMode = s.browser.sortMode, viewMode = s.browser.viewMode)
+                } else {
+                    s.browser
+                },
                 access = AccessUiState(
                     sdkInt = sdk,
-                    trees = treeUi,
-                    media = mediaState,
-                    mediaCapability = mediaCap,
-                    allFilesCapability = allFilesCap,
+                    allFilesGranted = granted,
                     allFilesDeclined = prefsState.allFilesDeclined,
                     volumes = volumes,
                     deviceStorage = accessManager.deviceStorageInfo(),
@@ -158,124 +134,60 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun onSafTreePicked(uri: Uri?) {
-        if (uri == null) return
-        viewModelScope.launch {
-            val taken = withContext(Dispatchers.IO) { accessManager.takePersistablePermission(uri) }
-            if (!taken) {
-                postMessage("Could not keep access to the selected folder. Try again.")
-                return@launch
-            }
-            val name = withContext(Dispatchers.IO) { SafUris.treeDisplayName(app, uri) }
-            val existing = withContext(Dispatchers.IO) { repository.trees() }.firstOrNull { it.uri == uri.toString() }
-            withContext(Dispatchers.IO) {
-                repository.upsertTree(
-                    GrantedTree(
-                        uri = uri.toString(),
-                        displayName = name,
-                        addedAt = existing?.addedAt ?: System.currentTimeMillis(),
-                        lastScannedAt = existing?.lastScannedAt
-                    )
-                )
-            }
-            refreshAccessInternal()
-            postMessage("Folder access added: $name")
+    /**
+     * After access is granted, open the last saved tree at once, or scan the
+     * primary volume and open the new tree when the scan completes.
+     */
+    private fun maybeAutoOpenTree() {
+        if (autoOpenHandled) return
+        val s = _state.value
+        if (s.loading || !s.access.allFilesGranted || s.scan.running) return
+        autoOpenHandled = true
+        val last = s.lastSession
+        if (last != null && last.sourceType == SourceType.ALL_FILES) {
+            viewModelScope.launch { openSession(last.id) }
+        } else {
+            startPrimaryVolumeScan()
         }
     }
 
-    fun removeSafTree(uriString: String) {
-        if (_state.value.scan.running) {
-            postMessage("Cancel the running scan first.")
+    private fun startPrimaryVolumeScan() {
+        if (_state.value.scan.running) return
+        val volumes = _state.value.access.volumes.ifEmpty { fileSystemVolumes.mountedVolumes() }
+        val volume = volumes.firstOrNull { !it.removable } ?: volumes.firstOrNull()
+        if (volume == null) {
+            postMessage("No readable storage volume found.")
             return
         }
+        startAllFilesScan(volume)
+    }
+
+    fun onAllFilesSettingsLaunched() {
+        _state.update { it.copy(pendingAllFilesSettings = false) }
+    }
+
+    fun onAllFilesSettingsReturned() {
         viewModelScope.launch {
-            runCatching { Uri.parse(uriString) }.getOrNull()?.let { accessManager.releasePersistablePermission(it) }
-            withContext(Dispatchers.IO) { repository.removeTree(uriString) }
             refreshAccessInternal()
-            postMessage("Folder access removed.")
+            if (accessManager.allFilesGranted()) {
+                postMessage("All files access granted. Starting scan...")
+                maybeAutoOpenTree()
+            } else {
+                prefs.setAllFilesDeclined(true)
+                postMessage("All files access is needed to analyze storage.")
+            }
         }
+    }
+
+    fun openAllFilesSettings() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            postMessage("All files access needs Android 11 or newer.")
+            return
+        }
+        _state.update { it.copy(pendingAllFilesSettings = true) }
     }
 
     // ------------------------------------------------------------------ scan
-
-    fun startSafScan(tree: TreeUi) {
-        if (_state.value.scan.running) {
-            postMessage("A scan is already running.")
-            return
-        }
-        val uri = runCatching { Uri.parse(tree.uri) }.getOrNull()
-        if (uri == null || !accessManager.safCapability(uri).readable) {
-            postMessage("Access to this folder is not granted. Remove it or pick the folder again.")
-            return
-        }
-        val rootHandle = runCatching { SafUris.documentUriForTree(uri).toString() }.getOrNull()
-        if (rootHandle == null) {
-            postMessage("This folder grant is invalid. Pick the folder again.")
-            return
-        }
-        val scope = ScanScope(
-            sourceType = SourceType.SAF,
-            locationKey = uri.toString(),
-            displayName = tree.name,
-            rootHandle = rootHandle,
-            scopeDescription = "Selected folder (SAF). Only this folder and its contents are scanned."
-        )
-        runScanInternal(SafStorage(app, uri), scope) {
-            withContext(Dispatchers.IO) { repository.markTreeScanned(tree.uri, System.currentTimeMillis()) }
-        }
-    }
-
-    fun onMediaScanClicked() {
-        if (_state.value.scan.running) {
-            postMessage("A scan is already running.")
-            return
-        }
-        if (accessManager.mediaCapability().readable) {
-            startMediaScan()
-        } else {
-            _state.update { it.copy(showMediaExplanation = true) }
-        }
-    }
-
-    private fun startMediaScan() {
-        if (!accessManager.mediaCapability().readable) {
-            _state.update { it.copy(showMediaExplanation = true) }
-            return
-        }
-        val mediaState = accessManager.mediaPermissionState()
-        val partialNote = if (mediaState.allGranted) "" else " Only some media permissions are granted, so coverage can be smaller."
-        val scope = ScanScope(
-            sourceType = SourceType.MEDIA_STORE,
-            locationKey = MEDIA_LOCATION_KEY,
-            displayName = "Indexed media",
-            rootHandle = MediaStoreStorage.DIR_PREFIX,
-            scopeDescription = "Indexed media only (images, video, audio). This is not a full folder scan.$partialNote"
-        )
-        runScanInternal(MediaStoreStorage(app), scope)
-    }
-
-    fun dismissMediaExplanation() {
-        _state.update { it.copy(showMediaExplanation = false) }
-    }
-
-    fun confirmMediaExplanation() {
-        _state.update { it.copy(showMediaExplanation = false, pendingMediaPermissionRequest = true) }
-    }
-
-    fun onMediaPermissionLaunched() {
-        _state.update { it.copy(pendingMediaPermissionRequest = false) }
-    }
-
-    fun onMediaPermissionResult(anyGranted: Boolean) {
-        viewModelScope.launch {
-            refreshAccessInternal()
-            if (anyGranted) {
-                startMediaScan()
-            } else {
-                postMessage("Media access was not granted. Folder access is still available.")
-            }
-        }
-    }
 
     fun startAllFilesScan(volume: VolumeRoot) {
         if (_state.value.scan.running) {
@@ -297,45 +209,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         runScanInternal(FileSystemStorage(app, volume.path), scope)
     }
 
-    fun onAllFilesEnableClicked() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
-            postMessage("All files access needs Android 11 or newer.")
-            return
-        }
-        _state.update { it.copy(showAllFilesExplanation = true) }
-    }
-
-    fun dismissAllFilesExplanation() {
-        _state.update { it.copy(showAllFilesExplanation = false) }
-        viewModelScope.launch {
-            prefs.setAllFilesDeclined(true)
-        }
-    }
-
-    fun confirmAllFilesExplanation() {
-        _state.update { it.copy(showAllFilesExplanation = false, pendingAllFilesSettings = true) }
-    }
-
-    fun onAllFilesSettingsLaunched() {
-        _state.update { it.copy(pendingAllFilesSettings = false) }
-    }
-
-    fun onAllFilesSettingsReturned() {
-        viewModelScope.launch {
-            refreshAccessInternal()
-            if (accessManager.allFilesGranted()) {
-                postMessage("All files access granted. Full storage analysis is ready.")
-            } else {
-                prefs.setAllFilesDeclined(true)
-                postMessage("All files access is still off. Folder access and indexed media still work.")
-            }
-        }
-    }
-
     private fun runScanInternal(
         reader: StorageTreeReader,
-        scope: ScanScope,
-        onCompleted: suspend () -> Unit = {}
+        scope: ScanScope
     ) {
         if (scanJob?.isActive == true) {
             postMessage("A scan is already running.")
@@ -370,7 +246,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
                 when (outcome) {
                     is ScanOutcome.Completed -> {
-                        onCompleted()
                         val session = outcome.session
                         _state.update { it.copy(lastSession = session, scan = ScanUiState(running = false)) }
                         refreshAccessInternal()
@@ -602,35 +477,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun confirmDeletion() {
         val review = _state.value.delete.review ?: return
         if (review.accepted.isEmpty() || _state.value.delete.deleting) return
-        val sender: IntentSender? = deletionPort.createMediaDeleteRequest(review.accepted)
-        if (sender != null) {
-            pendingConsentTargets = review.accepted
-            pendingConsentRejected = review.rejected
-            _state.update { it.copy(delete = it.delete.copy(review = null, consent = ConsentRequest(sender))) }
-        } else {
-            _state.update { it.copy(delete = it.delete.copy(review = null)) }
-            executeDeletion(review.accepted, review.rejected)
-        }
-    }
-
-    fun onConsentLaunched() {
-        _state.update { it.copy(delete = it.delete.copy(consent = null)) }
-    }
-
-    fun onConsentResult(approved: Boolean) {
-        val targets = pendingConsentTargets
-        val rejected = pendingConsentRejected
-        pendingConsentTargets = emptyList()
-        pendingConsentRejected = emptyList()
-        if (targets.isEmpty()) return
-        if (approved) {
-            executeDeletion(targets, rejected)
-        } else {
-            val outcomes = targets.map {
-                DeletionOutcome(it, DeleteStatus.DENIED, "Deletion was not approved in the system dialog.")
-            } + rejected
-            viewModelScope.launch(Dispatchers.Default) { finishDeletion(outcomes) }
-        }
+        _state.update { it.copy(delete = it.delete.copy(review = null)) }
+        executeDeletion(review.accepted, review.rejected)
     }
 
     private fun executeDeletion(accepted: List<DeletionTarget>, rejected: List<DeletionOutcome>) {
@@ -690,54 +538,40 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun rescanCurrentLocation() {
         val session: ScanSession? = _state.value.browser.session ?: _state.value.lastSession
         _state.update { it.copy(delete = it.delete.copy(result = null)) }
-        if (session == null) return
-        when (session.sourceType) {
-            SourceType.SAF -> {
-                val tree = _state.value.access.trees.firstOrNull { it.uri == session.locationKey }
-                if (tree != null) {
-                    startSafScan(tree)
-                } else {
-                    postMessage("The folder grant was removed. Add the folder again.")
-                }
-            }
-            SourceType.MEDIA_STORE -> onMediaScanClicked()
-            SourceType.ALL_FILES -> {
-                val volume = _state.value.access.volumes.firstOrNull { it.path == session.locationKey }
-                    ?: runCatching { fileSystemVolumes.volumeForPath(session.locationKey) }.getOrNull()
-                if (volume != null) {
-                    startAllFilesScan(volume)
-                } else {
-                    postMessage("This storage volume is not available.")
-                }
+        if (!_state.value.access.allFilesGranted) {
+            postMessage("All files access is not granted.")
+            return
+        }
+        if (session != null && session.sourceType == SourceType.ALL_FILES) {
+            val volume = _state.value.access.volumes.firstOrNull { it.path == session.locationKey }
+                ?: runCatching { fileSystemVolumes.volumeForPath(session.locationKey) }.getOrNull()
+            if (volume != null) {
+                startAllFilesScan(volume)
+                return
             }
         }
+        startPrimaryVolumeScan()
     }
 
     // ------------------------------------------------------------ navigation
 
-    fun openAccess() {
-        _state.update { it.copy(screen = Screen.Access) }
-        refreshAccess()
+    fun openSettings() {
+        _state.update { it.copy(screen = Screen.Settings) }
     }
 
-    fun closeAccess() {
+    fun closeSettings() {
         _state.update { it.copy(screen = Screen.Overview) }
+    }
+
+    fun setThemeMode(mode: ThemeMode) {
+        _state.update { it.copy(themeMode = mode) }
+        viewModelScope.launch { prefs.setThemeMode(mode) }
     }
 
     fun dismissMessage(expected: String? = null) {
         _state.update { current ->
             if (expected == null || current.message == expected) current.copy(message = null) else current
         }
-    }
-
-    fun mediaPermissions(): Array<String> = accessManager.mediaPermissions().toTypedArray()
-
-    fun openAllFilesSettings() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
-            postMessage("All files access needs Android 11 or newer.")
-            return
-        }
-        _state.update { it.copy(pendingAllFilesSettings = true) }
     }
 
     private fun postMessage(text: String) {
@@ -749,9 +583,5 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val unknown = review.accepted.count { it.sizeBytes == null }
         val base = "${review.accepted.size} file(s), ${SizeFormatter.format(known)} total"
         return if (unknown > 0) "$base (plus $unknown file(s) of unknown size)" else base
-    }
-
-    private companion object {
-        const val MEDIA_LOCATION_KEY = "mediastore"
     }
 }

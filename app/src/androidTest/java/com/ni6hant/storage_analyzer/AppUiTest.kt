@@ -19,9 +19,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * FR-001, FR-007, FR-020: overview and access UI.
+ * FR-001, FR-020: overview gate and Settings screen.
  * The first-launch All files access request is recorded before launch so these tests
- * stay on the overview screen; that request is verified separately on device.
+ * stay on the gate screen; the automatic Settings request is verified separately on device.
  */
 @RunWith(AndroidJUnit4::class)
 class AppUiTest {
@@ -45,20 +45,22 @@ class AppUiTest {
     }
 
     @Test
-    fun overviewShowsModes() {
+    fun overviewShowsAllFilesPermissionGate() {
         composeRule.onNodeWithText("Storage Analyzer").assertIsDisplayed()
-        composeRule.onNodeWithText("Folder access (no extra permission)").assertIsDisplayed()
-        composeRule.onNodeWithText("Add folder").assertIsDisplayed()
-        composeRule.onNodeWithText("All files access").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Set up all files access").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("All files access needed").assertIsDisplayed()
+        composeRule.onNodeWithText("Allow access to manage all files").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Settings").performScrollTo().assertIsDisplayed()
     }
 
     @Test
-    fun accessScreenExplainsModesAndGoesBack() {
-        composeRule.onNodeWithText("Access").performClick()
-        composeRule.onNodeWithText("Access and coverage").assertIsDisplayed()
-        composeRule.onNodeWithText("1. Folder access (SAF, no storage permission)").assertIsDisplayed()
-        composeRule.onNodeWithText("Privacy").performScrollTo().assertIsDisplayed()
+    fun settingsShowsThemeOptionsAndGoesBack() {
+        composeRule.onNodeWithText("Settings").performClick()
+        composeRule.onNodeWithText("Theme").assertIsDisplayed()
+        composeRule.onNodeWithText("Auto").assertIsDisplayed()
+        composeRule.onNodeWithText("Dark").assertIsDisplayed()
+        composeRule.onNodeWithText("White").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Black (AMOLED)").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Dark").performScrollTo().performClick()
         composeRule.onNodeWithText("Back").performScrollTo().performClick()
         composeRule.onNodeWithText("Storage Analyzer").performScrollTo().assertIsDisplayed()
     }

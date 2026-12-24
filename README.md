@@ -2,14 +2,14 @@
 
 A privacy-conscious, non-root Android storage analyzer inspired by WinDirStat and SD Maid. It helps users understand where storage is being used, navigate folder hierarchies, inspect file and directory sizes, and delete selected files with clear user consent.
 
-> **Important platform constraint:** Android's scoped-storage model prevents an ordinary app from silently enumerating every shared-storage directory. The product must clearly show the scope actually scanned. Broad access, if offered, is optional and requires a separate user decision.
+> **Important platform constraint:** Android's scoped-storage model prevents an ordinary app from silently enumerating every shared-storage directory. Storage Analyzer is focused on one core feature: full storage analysis. It uses Android's All files access special app access for that purpose and clearly shows the scope actually scanned.
 
 ## Project objectives
 
 - Show storage usage by directory and file, with readable sizes and item counts.
 - Support recursive folder exploration and a visual representation of storage distribution.
 - Work without root.
-- Start with the least-privilege access path and explain any additional access before asking.
+- Ask for All files access on first open, because full storage analysis is the core feature.
 - Allow users to delete selected files where Android grants the required access.
 - Be honest about inaccessible, excluded, or partially scanned locations.
 
@@ -17,9 +17,8 @@ A privacy-conscious, non-root Android storage analyzer inspired by WinDirStat an
 
 ### Initial release
 
-- Scan accessible shared-storage locations.
-- Offer a no-special-permission experience using Android media indexing and user-selected directories.
-- Offer optional broad shared-storage scanning through Android's **All files access** special app access, only after an explanatory disclosure and only if the distribution model permits it.
+- Request Android's **All files access** special app access on first open and scan shared-storage volumes right away.
+- Open the folder tree directly after access is granted (or the last saved tree on later launches).
 - Display a folder-size list with proportional usage bars, a hierarchical browser, and a treemap-style visualization.
 - Display file counts, folder counts, scan progress, errors, and inaccessible areas.
 - Delete selected files using the appropriate Android API and user confirmation flow.
@@ -38,13 +37,11 @@ Android users who want to understand which folders consume local storage and sel
 
 ## Key workflows
 
-1. Open the app and see available storage volumes and the current scan coverage.
-2. Start a scan using the least-privilege sources available.
-3. Optionally grant access to a specific directory using the system folder picker.
-4. Optionally enable All files access after reading what it enables and why it is requested.
-5. Browse large folders, switch between list and treemap views, and inspect files.
-6. Select files, review the exact selection and total size, confirm deletion, and see the result.
-7. Rescan or refresh results.
+1. Open the app. It opens Android Settings for All files access if it is not granted.
+2. Turn on "Allow access to manage all files". When you return, the app scans the primary volume and opens the folder tree.
+3. Browse large folders, switch between list and treemap views, and inspect files.
+4. Select files, review the exact selection and total size, confirm deletion, and see the result.
+5. Rescan or refresh results. Open Settings to choose the theme: Auto, Dark, White, or Black (AMOLED).
 
 ## Screenshots supplied as visual references
 
@@ -62,7 +59,7 @@ They are visual inspiration, not a requirement to copy the source app's branding
 | UI | Jetpack Compose + Material 3 |
 | Architecture | Single Android application, layered MVVM / unidirectional data flow |
 | Async work | Kotlin Coroutines and Flow |
-| Platform storage | Storage Access Framework (SAF), MediaStore, optional `MANAGE_EXTERNAL_STORAGE` |
+| Platform storage | `MANAGE_EXTERNAL_STORAGE` (All files access) on Android 11+ |
 | Persistence | Room for scan snapshots and metadata; DataStore for preferences |
 | Dependency injection | Constructor injection; Hilt only if project complexity justifies it |
 | Tests | JUnit, Kotlin test, AndroidX instrumentation, Compose UI tests |
@@ -120,10 +117,11 @@ Debug APK output: `app/build/outputs/apk/debug/app-debug.apk`. Release builds an
 
 ### Implemented behavior
 
-- Overview with device capacity, scan status, last scan time, coverage and access warnings.
-- Folder access through SAF with persisted read/write grants, removal and revoked-grant handling.
-- Indexed media scan through MediaStore, with media permission requested only after an explanation.
-- All files access (Android 11+), requested on first launch by opening Android Settings, and rechecked when returning from Settings. Folder access and indexed media stay available if it is declined.
+- Permission gate: first launch opens Android Settings for All files access (Android 11+). If access is declined, the gate stays with an explanation and a button to open Settings.
+- Once access is granted, the app scans the primary storage volume and opens the folder tree at once. Later launches open the last saved tree right away.
+- Overview with device capacity, scan status, last scan time and coverage (reached from the tree).
+- Settings screen with theme choices: Auto, Dark, White, and Black (AMOLED). The choice is saved in DataStore.
+- No Folder Access (SAF) or Indexed Media modes. The app is focused only on full storage analysis.
 - Ranked folder/file browser with breadcrumbs, file metadata, filtering, sorting, proportional bars and multi-select for files.
 - WinDirStat-style squarified treemap that uses the same measured byte totals as the list, with the list as the accessible alternative.
 - Explicit delete selection, review dialog with count and total size, provider-specific deletion (SAF, MediaStore consent on Android 11+, guarded filesystem), honest per-item results and stale-result marking.
@@ -140,10 +138,9 @@ Debug APK output: `app/build/outputs/apk/debug/app-debug.apk`. Release builds an
 
 ### Permissions
 
-- On the first launch, the app opens Android Settings for All files access (`MANAGE_EXTERNAL_STORAGE`) on Android 11+. The user turns it on there. The request is recorded and is not repeated on later launches. This is a product-owner override of SEC-002/NFR-002; see ADR-012 in [ARCHITECTURE.md](ARCHITECTURE.md).
-- SAF folder access needs no storage permission.
-- `READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO`, `READ_MEDIA_AUDIO` (and `READ_EXTERNAL_STORAGE` up to API 32) are requested only after the user starts the indexed media flow and reads the explanation.
-- `MANAGE_EXTERNAL_STORAGE` is declared for full storage analysis. If it is declined, folder access and indexed media still work. Google Play approval is required for distribution and is not guaranteed.
+- On the first launch, the app opens Android Settings for All files access (`MANAGE_EXTERNAL_STORAGE`) on Android 11+. The user turns it on there. The request is recorded and is not repeated on later launches. This is a product-owner override of SEC-002/NFR-002; see ADR-012 and ADR-013 in [ARCHITECTURE.md](ARCHITECTURE.md).
+- All files access is required for the app's core feature. Android 8-10 have no All files access; on those versions the app shows an unsupported message.
+- The manifest still declares media read permissions for old flows; the app UI no longer uses SAF or MediaStore modes. Google Play approval for `MANAGE_EXTERNAL_STORAGE` is required for distribution and is not guaranteed.
 
 ### Verification status
 
