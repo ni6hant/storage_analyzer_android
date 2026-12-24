@@ -1,5 +1,6 @@
 # Gradle
 .gradle/
+.kotlin/
 build/
 **/build/
 local.properties
@@ -25,3 +26,6 @@ Thumbs.db
 
 # Agent scratch
 *.log
+
+# Play Store assets and listing drafts (kept local)
+/PlayStore/
