@@ -47,6 +47,21 @@ class UserPreferences(context: Context) {
         store.edit { it[ALL_FILES_DECLINED] = declined }
     }
 
+    /**
+     * Returns true only on the first call for this install, then records that the
+     * first-launch All files access request was already shown.
+     */
+    suspend fun consumeFirstLaunchAccessPrompt(): Boolean {
+        var first = false
+        store.edit { prefs ->
+            if (prefs[FIRST_LAUNCH_ACCESS_PROMPTED] != true) {
+                prefs[FIRST_LAUNCH_ACCESS_PROMPTED] = true
+                first = true
+            }
+        }
+        return first
+    }
+
     suspend fun setOnboardingVersion(version: Int) {
         store.edit { it[ONBOARDING_VERSION] = version }
     }
@@ -55,6 +70,7 @@ class UserPreferences(context: Context) {
         val VIEW_MODE = stringPreferencesKey("view_mode")
         val SORT_MODE = stringPreferencesKey("sort_mode")
         val ALL_FILES_DECLINED = booleanPreferencesKey("all_files_declined")
+        val FIRST_LAUNCH_ACCESS_PROMPTED = booleanPreferencesKey("first_launch_access_prompted")
         val ONBOARDING_VERSION = intPreferencesKey("onboarding_version")
     }
 }

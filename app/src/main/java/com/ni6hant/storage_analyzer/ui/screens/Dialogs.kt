@@ -211,14 +211,14 @@ fun AllFilesExplanationDialog(state: UiState, vm: MainViewModel) {
     if (!state.showAllFilesExplanation) return
     AlertDialog(
         onDismissRequest = { vm.dismissAllFilesExplanation() },
-        title = { Text("All files access (optional)") },
+        title = { Text("All files access") },
         text = {
             Column(
                 modifier = Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    "Why: it lets the app scan whole shared-storage volumes by folder, instead of one selected folder at a time.",
+                    "Why: it is needed for full storage analysis. It lets the app scan whole shared-storage volumes by folder, instead of one selected folder at a time.",
                     style = MaterialTheme.typography.bodyMedium
                 )
                 Text(

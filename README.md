@@ -123,7 +123,7 @@ Debug APK output: `app/build/outputs/apk/debug/app-debug.apk`. Release builds an
 - Overview with device capacity, scan status, last scan time, coverage and access warnings.
 - Folder access through SAF with persisted read/write grants, removal and revoked-grant handling.
 - Indexed media scan through MediaStore, with media permission requested only after an explanation.
-- Optional All files access (Android 11+), explained first and rechecked when returning from Settings.
+- All files access (Android 11+), requested on first launch by opening Android Settings, and rechecked when returning from Settings. Folder access and indexed media stay available if it is declined.
 - Ranked folder/file browser with breadcrumbs, file metadata, filtering, sorting, proportional bars and multi-select for files.
 - WinDirStat-style squarified treemap that uses the same measured byte totals as the list, with the list as the accessible alternative.
 - Explicit delete selection, review dialog with count and total size, provider-specific deletion (SAF, MediaStore consent on Android 11+, guarded filesystem), honest per-item results and stale-result marking.
@@ -140,10 +140,10 @@ Debug APK output: `app/build/outputs/apk/debug/app-debug.apk`. Release builds an
 
 ### Permissions
 
-- No permission is requested at first launch.
+- On the first launch, the app opens Android Settings for All files access (`MANAGE_EXTERNAL_STORAGE`) on Android 11+. The user turns it on there. The request is recorded and is not repeated on later launches. This is a product-owner override of SEC-002/NFR-002; see ADR-012 in [ARCHITECTURE.md](ARCHITECTURE.md).
 - SAF folder access needs no storage permission.
 - `READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO`, `READ_MEDIA_AUDIO` (and `READ_EXTERNAL_STORAGE` up to API 32) are requested only after the user starts the indexed media flow and reads the explanation.
-- `MANAGE_EXTERNAL_STORAGE` is declared for the optional All files mode, is user-initiated through a disclosure dialog and Android Settings, and is never requested at launch. Google Play approval is not guaranteed; the app remains useful without it.
+- `MANAGE_EXTERNAL_STORAGE` is declared for full storage analysis. If it is declined, folder access and indexed media still work. Google Play approval is required for distribution and is not guaranteed.
 
 ### Verification status
 

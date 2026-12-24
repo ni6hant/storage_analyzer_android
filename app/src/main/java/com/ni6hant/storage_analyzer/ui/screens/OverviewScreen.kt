@@ -238,9 +238,9 @@ private fun MediaCard(access: AccessUiState, scanRunning: Boolean, vm: MainViewM
 private fun AllFilesCard(access: AccessUiState, scanRunning: Boolean, vm: MainViewModel) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("All files access (optional)", style = MaterialTheme.typography.titleMedium)
+            Text("All files access", style = MaterialTheme.typography.titleMedium)
             Text(
-                "Lets the app scan shared storage by folder without picking each folder. It is special system access, not root. Protected system and app folders may stay inaccessible. Google Play may not approve this permission.",
+                "Needed for full storage analysis. It lets the app scan shared storage by folder without picking each folder. It is special system access, not root. Protected system and app folders may stay inaccessible. Google Play may not approve this permission.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

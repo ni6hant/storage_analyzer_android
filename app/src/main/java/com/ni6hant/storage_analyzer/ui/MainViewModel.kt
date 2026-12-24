@@ -89,8 +89,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val session = withContext(Dispatchers.IO) { repository.latestSession() }
             _state.update { it.copy(lastSession = session) }
             refreshAccessInternal()
+            if (shouldRequestAllFilesOnFirstLaunch()) {
+                _state.update { it.copy(pendingAllFilesSettings = true) }
+            }
             _state.update { it.copy(loading = false) }
         }
+    }
+
+    /**
+     * On the first launch, send the user straight to the All files access screen
+     * (Android 11+). The request is recorded so it is not repeated on later launches.
+     */
+    private suspend fun shouldRequestAllFilesOnFirstLaunch(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
+        val firstLaunch = prefs.consumeFirstLaunchAccessPrompt()
+        return firstLaunch && !accessManager.allFilesGranted()
     }
 
     // ---------------------------------------------------------------- access
@@ -311,7 +324,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             refreshAccessInternal()
             if (accessManager.allFilesGranted()) {
-                postMessage("All files access granted. Choose a volume to scan.")
+                postMessage("All files access granted. Full storage analysis is ready.")
             } else {
                 prefs.setAllFilesDeclined(true)
                 postMessage("All files access is still off. Folder access and indexed media still work.")

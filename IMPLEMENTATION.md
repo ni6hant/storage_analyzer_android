@@ -174,7 +174,7 @@ Implement in dependency order. Each milestone below defines the work expected of
 
 **Completion criteria:**
 - Limited mode remains useful when broad access is denied.
-- Broad mode is never requested without explicit user action.
+- Broad mode is not enabled without explicit user action in Android Settings. (Per ADR-012, the Settings screen now opens automatically on first launch; the user still turns the permission on.)
 - Coverage disclosure is accurate.
 - If policy/distribution is unresolved, feature remains disabled or behind a documented build decision.
 

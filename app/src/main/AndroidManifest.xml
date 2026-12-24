@@ -3,13 +3,14 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <!--
-      Permission model (NFR-002, SEC-002):
-      - No permissions are requested at first launch.
+      Permission model (NFR-002, SEC-002, product-owner override in ADR-012):
+      - On first launch, the app opens the Android Settings screen for All files access
+        (MANAGE_EXTERNAL_STORAGE) on Android 11+. The user still turns it on in Settings.
       - SAF folder access needs no storage permission.
       - MediaStore mode requests media read permission at the time the user starts it.
-      - MANAGE_EXTERNAL_STORAGE is optional, user-initiated, and never requested at launch.
-        It is declared because the optional broad-access mode requires it. Google Play
-        approval for this permission is not guaranteed (SEC-003).
+      - MANAGE_EXTERNAL_STORAGE is declared for broad storage analysis. Folder access and
+        indexed media stay available if it is declined. Google Play approval for this
+        permission is not guaranteed (SEC-003).
     -->
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"

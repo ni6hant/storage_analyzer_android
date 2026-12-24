@@ -1,7 +1,7 @@
 # Agent Implementation State
 
 ## Project status
-- **Phase:** Initial release implemented and verified; ready for manual review/release.
+- **Phase:** Initial release implemented and verified; first-launch All files access request added (product-owner override, ADR-012).
 - **Overall status:** Complete for documented scope. Known unverified platform flows are listed in `TRACEABILITY.md`.
 - **Build status:** `./gradlew assembleDebug testDebugUnitTest` passes. Debug APK at `app/build/outputs/apk/debug/app-debug.apk`.
 - **Test status:** 34 JVM unit tests pass; 11 instrumentation/UI tests pass on Xiaomi M2101K6P (Android 16, API 36).
@@ -18,12 +18,13 @@
 ## Verification evidence
 - `./gradlew assembleDebug testDebugUnitTest`: passed (CapabilityMapper 5, DeleteSelectedFilesUseCase 5, EntrySorter 5, ScanEngine 9, SizeFormatter 5, TreemapLayout 5 = 34).
 - `./gradlew connectedDebugAndroidTest`: passed on M2101K6P Android 16 (AppUiTest + StorageRepositoryInstrumentedTest + ProvidersInstrumentedTest = 11).
-- Manual device check (debug APK): fresh launch shows no permission prompt; MediaStore scan with temporary adb grant produced 600 MB, 666 files, 23 folders; opened `DCIM > Camera`; treemap rendered same item count; selected one file; review dialog showed exact name and 3.35 MB; after force-stop/restart the last scan was still shown; revoking media permission showed the cached-results warning; no fatal exceptions. App data cleared and media permissions revoked afterwards. One real photo was never deleted.
+- First-launch All files access check (debug APK, fresh data, Android 16): launch opened `com.android.settings/.spa.SpaActivity` with "Allow access to manage all files"; pressing Back returned to Storage Analyzer; force-stop and relaunch stayed on the overview and did not open Settings again; card text read "Needed for full storage analysis" and "Status: not granted"; no fatal exceptions.
+- Manual device check (debug APK, before ADR-012): fresh launch shows no permission prompt; MediaStore scan with temporary adb grant produced 600 MB, 666 files, 23 folders; opened `DCIM > Camera`; treemap rendered same item count; selected one file; review dialog showed exact name and 3.35 MB; after force-stop/restart the last scan was still shown; revoking media permission showed the cached-results warning; no fatal exceptions. App data cleared and media permissions revoked afterwards. One real photo was never deleted.
 
 ## Important decisions
 - Scan session row is inserted only on successful finalization; cancelled/failed scans discard rows and keep the last completed snapshot.
 - MediaStore is a virtual folder tree (`mediastore://dir/...`) and is labelled as indexed media only, not a full folder scan.
-- All files access is offered only on Android 11+ and is never requested at launch; Play approval is not assumed.
+- All files access is offered only on Android 11+. Per product-owner override (ADR-012), first launch on Android 11+ opens Android Settings for All files access when it is not granted; a DataStore flag prevents a repeat. SAF folder access and indexed media still work if it is declined. Play approval is not assumed.
 - Unknown file size is `null`, never zero; affected ancestors are marked incomplete and scans become `PARTIAL`.
 - UI navigation uses a sealed `Screen` state + BackHandler (no Navigation Compose dependency).
 - Template root name `BihariLudo` and `:engine` include were removed from `settings.gradle.kts`; user's root plugin versions, `gradle.properties`, `built_version.bat` and `signing.init.gradle` were kept.
@@ -34,7 +35,7 @@
 - Release build/signing is owned by the user.
 
 ## Known limitations / unverified
-- SAF picker end-to-end, All files grant flow, MediaStore consent deletion, real deletion on device, removable volumes, Android 8-11 compatibility were not exercised.
+- SAF picker end-to-end, All files grant (toggle) flow, MediaStore consent deletion, real deletion on device, removable volumes, Android 8-11 compatibility were not exercised. The first-launch Settings request itself was verified on device.
 - MediaStore deletion on Android 8-10 is intentionally not offered (reported as unsupported).
 - Google Play policy approval for `MANAGE_EXTERNAL_STORAGE` is unresolved and not assumed.
 - Size figures are logical lengths, not physical disk allocation.

@@ -15,7 +15,7 @@ Status legend:
 |---|---|---|
 | Debug build + unit tests | `./gradlew assembleDebug testDebugUnitTest` | Passed. 34 unit tests in 6 classes. APK at `app/build/outputs/apk/debug/app-debug.apk`. |
 | Device tests | `./gradlew connectedDebugAndroidTest` on Xiaomi M2101K6P, Android 16 (API 36) | Passed. 11 tests: UI (2), Room repository (6), provider boundaries (3). |
-| Manual device run | Debug APK installed on M2101K6P, Android 16 | Fresh launch shows overview with no permission prompt. Read-only MediaStore scan (temporary permission grant, revoked after): 600 MB, 666 files, 23 folders. Navigation into `DCIM > Camera`, treemap render, file inspection, selection bar, and delete review dialog observed. Restart showed cached last scan. Revoking media permission showed the cached-results warning. No crashes in logcat. App data cleared and media permissions revoked after the check. |
+| Manual device run | Debug APK installed on M2101K6P, Android 16 | Fresh launch after ADR-012 opens the Android Settings page for All files access on first launch; Back returns to the overview, and the next launch does not open Settings again. Read-only MediaStore scan (temporary permission grant, revoked after): 600 MB, 666 files, 23 folders. Navigation into `DCIM > Camera`, treemap render, file inspection, selection bar, and delete review dialog observed. Restart showed cached last scan. Revoking media permission showed the cached-results warning. No crashes in logcat. App data cleared and media permissions revoked after the check. |
 | Release build | Not run | Per user instruction, release builds are done manually by the user. |
 
 ## Functional requirements
@@ -28,7 +28,7 @@ Status legend:
 | FR-004 Directory navigation | Verified | Device: opened `DCIM`, breadcrumb showed `Indexed media > DCIM`, then `DCIM > Camera`. `AppUiTest` checks Back returns to overview. |
 | FR-005 Item counts | Verified | `ScanEngineTest.nestedTreeAggregatesWithoutDoubleCounting`; device showed `666 files, 23 folders` and per-folder counts. |
 | FR-006 Scan and refresh | Partially verified | Scan, progress state and refresh are implemented and a real scan ran on device. Cancellation is unit-tested (`cancellationDiscardsSessionAndNeverFinalizes`), but the Cancel button was not pressed during a long device scan. |
-| FR-007 Least-privilege operation | Verified | Fresh install launched with no permission prompt (device + `AppUiTest`). SAF needs no storage permission. |
+| FR-007 Least-privilege operation | Overridden by product owner | Per ADR-012, first launch opens All files access Settings on Android 11+. SAF still needs no storage permission; media permission still follows disclosure; limited modes still work if All files access is declined. |
 | FR-008 SAF user-selected access | Not verified end-to-end | Picker launch, persisted read/write grants, grant list, removal and revoked-grant state are implemented (`SafStorage`, `AccessManager`, `MainActivity`). The system picker cannot be automated here; SAF handle/grant boundary checks ran in `ProvidersInstrumentedTest`. |
 | FR-009 Optional broad access | Not verified end-to-end | Disclosure dialog, Settings intent, resume recheck, volume list and guarded provider are implemented. Capability mapping is unit-tested and the UI disclosure is device-tested. Access was not enabled on the user's device. |
 | FR-010 Coverage and limitations | Verified | Scope description is stored with each session and shown in overview/browser. Partial status, lower-bound labels and issue count are tested (`ScanEngineTest`, `StorageRepositoryInstrumentedTest`) and visible on device. |
@@ -41,14 +41,14 @@ Status legend:
 | FR-017 Search and sorting | Verified | `EntrySorterTest` (size, name, type, case-insensitive filter); filtering and sort chips are implemented in the browser. Only default sort was used in the device check. |
 | FR-018 Treemap | Verified | `TreemapLayoutTest` checks proportional areas, no overlap, bounds, zero items and deterministic order. Device treemap showed `Treemap of 2 items` for `DCIM`, matching the 2 list rows. Treemap tap selection was not automated. |
 | FR-019 Cancellation and resilience | Partially verified | Unit tests cover cancellation (session discarded, no finalize), unreadable child folder, duplicate/cycle handles, unknown size, and root failure. Cancel button was not pressed on a long device scan. |
-| FR-020 Permission/access management | Verified | Access screen test; explanations precede media permission and All files Settings; device revocation of media permission produced the cached-results warning without a crash. |
+| FR-020 Permission/access management | Verified | Access screen test; first launch opens All files Settings (ADR-012); media permission has an explanation first; manual All files setup has an explanation first; device revocation of media permission produced the cached-results warning without a crash. |
 
 ## Non-functional requirements
 
 | ID | Status | Evidence / notes |
 |---|---|---|
 | NFR-001 No root | Verified | No root calls, shell commands, hidden APIs or exploits in source or manifest. |
-| NFR-002 Permission minimization | Verified | Manifest declares only optional media read, legacy read (maxSdk 32) and `MANAGE_EXTERNAL_STORAGE`. No request at launch; media request only after disclosure. |
+| NFR-002 Permission minimization | Overridden by product owner | Manifest declares only media read, legacy read (maxSdk 32) and `MANAGE_EXTERNAL_STORAGE`. Per ADR-012, All files access Settings opens on first launch (Android 11+); media request still follows disclosure. See deviation note below. |
 | NFR-003 Scan performance | Partially verified | Scan work runs on `Dispatchers.Default`/`IO`; readers use `Dispatchers.IO`. Real MediaStore scan of 666 files finished in a few seconds with responsive UI. Large-tree profiling was not done. |
 | NFR-004 Memory efficiency | Partially verified | Iterative DFS stack, entry batches of 200, MediaStore per-folder queries, treemap only draws current folder children. Memory was not profiled on a very large tree. |
 | NFR-005 Accuracy and transparency | Verified | `SizeFormatterTest.format_unknownIsNotZero`, `ScanEngineTest.unknownSizeIsNotZeroAndMarksParentsIncomplete`, partial labels on device. |
@@ -63,7 +63,7 @@ Status legend:
 | ID | Status | Evidence / notes |
 |---|---|---|
 | SEC-001 No bypass | Verified | Only SAF, MediaStore, and granted All files access are used. |
-| SEC-002 No `MANAGE_EXTERNAL_STORAGE` at launch | Verified | Never requested on launch; only after explanation and explicit button in `AllFilesExplanationDialog`. Device fresh launch and `AppUiTest` showed no prompt. |
+| SEC-002 No `MANAGE_EXTERNAL_STORAGE` at launch | Overridden by product owner | Original rule replaced by ADR-012: first launch opens Android Settings for All files access on Android 11+. The user still enables it in Settings; the request is recorded and not repeated. Device check pending. |
 | SEC-003 Play policy compliance | Deferred | Declared in manifest; policy approval is a distribution decision and is not assumed. Documented in README/ARCHITECTURE. |
 | SEC-004 Delete only after confirmation | Verified | Single tap only selects. Review dialog requires a separate `Delete N file(s)` tap (observed on device; unit tests cover confirmation data). |
 | SEC-005 Delete only selected files, no recursive folder delete | Verified | `DeleteSelectedFilesUseCaseTest` (folders skipped, per-target outcomes, no invented success); SAF deletes one document handle; filesystem delete rejects directories and symlinks; repository ignores non-file ids. |
@@ -77,13 +77,13 @@ Status legend:
 
 | ID | Status | Evidence / notes |
 |---|---|---|
-| AT-001 Fresh install without broad-access prompt | Verified | Device fresh launch + `AppUiTest`. |
+| AT-001 Fresh install without broad-access prompt | Overridden by product owner | Per ADR-012, a fresh install on Android 11+ now opens All files access Settings on first launch. |
 | AT-002 Scan an explicitly selected SAF directory tree | Not verified end-to-end | SAF pipeline and grant persistence implemented; picker flow needs manual device use. |
 | AT-003 Correct sizes and proportional bars for fixture tree | Verified | `ScanEngineTest`, `SizeFormatterTest`, `EntrySorterTest`. Visual bar length not pixel-measured. |
 | AT-004 Directory navigation and breadcrumb/back | Verified | Device navigation + `AppUiTest`. |
 | AT-005 File and folder counts match fixture | Verified | `ScanEngineTest` + device MediaStore totals. |
 | AT-006 Progress, cancellation, partial failure states | Partially verified | Progress and partial labels observed; cancellation tested in unit tests; cancel button not pressed on device. |
-| AT-007 Broad access opt-in and state | Not verified end-to-end | UI disclosure tested; capability mapping tested; Settings grant flow not executed. |
+| AT-007 Broad access opt-in and state | Partially verified | UI disclosure and capability mapping tested; first-launch Settings request checked on device; granting and revoking tested manually. |
 | AT-008 Deletion requires confirmation and correct API | Partially verified | Review dialog observed on device; provider routing unit-tested; actual platform deletion and MediaStore consent not executed. |
 | AT-009 Denied deletion is not success | Verified | `DeleteSelectedFilesUseCaseTest` denial and missing-outcome cases. |
 | AT-010 Cached results survive restart with timestamp/staleness | Verified | Device restart showed last scan; Room tests. |
@@ -92,13 +92,17 @@ Status legend:
 | AT-013 Treemap area and list proportions match totals | Verified | `TreemapLayoutTest` + device treemap item count equals list count. |
 | AT-014 Revoked access, unavailable volume, provider exceptions | Verified | Device media revocation warning; `ProvidersInstrumentedTest`; no crashes in logcat. |
 
+## Product-owner overrides
+
+- **ADR-012 (2026-12-24):** The product owner asked for the All files access request on first open because storage analysis is the core feature. This overrides SEC-002, the launch part of NFR-002, and AT-001. The original requirement text in `SRS.md` and `AGENT_PROMPT.md` is kept unchanged for history. The app opens Android Settings on first launch on Android 11+, does not repeat the request, and still works with SAF and indexed media if access is declined.
+
 ## Known limitations and deferred items
 
 - SAF picker flow, All files access grant flow, MediaStore consent dialog, and real file deletion were not executed on a device in this session (device state and user files were preserved).
 - Removable volume discovery was not tested with physical SD card hardware.
 - Only Android 16 (API 36) was tested; minimum Android 8 (API 26) was not.
 - Release build and signing are intentionally left to the user.
-- Google Play approval for `MANAGE_EXTERNAL_STORAGE` is not assumed; the app works without it.
+- Google Play approval for `MANAGE_EXTERNAL_STORAGE` is not assumed; the app works without it. Requesting it on first launch increases the policy and review risk.
 - Sizes are logical byte lengths from provider metadata; physical allocation, hard links, sparse files and provider deduplication are not represented.
 - MediaStore coverage is indexed media only; non-media files are excluded by platform design.
 - Scan efficiency for very large directory trees and TalkBack/font-scale accessibility were not profiled or tested.

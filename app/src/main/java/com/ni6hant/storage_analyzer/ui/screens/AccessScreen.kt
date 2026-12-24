@@ -119,9 +119,9 @@ fun AccessScreen(state: UiState, vm: MainViewModel, onPickFolder: () -> Unit) {
 
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("3. All files access (optional special access)", style = MaterialTheme.typography.titleMedium)
+                Text("3. All files access (special system access)", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "Benefit: scan whole shared-storage volumes and removable volumes by folder.",
+                    "Benefit: full storage analysis. Scan whole shared-storage volumes and removable volumes by folder.",
                     style = MaterialTheme.typography.bodySmall
                 )
                 Text(
@@ -130,7 +130,7 @@ fun AccessScreen(state: UiState, vm: MainViewModel, onPickFolder: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    "How to enable: the app shows an explanation first, then opens Android Settings where you turn on \"Allow access to manage all files\". The app checks the real state when you return.",
+                    "How to enable: the app asks on first launch and opens Android Settings where you turn on \"Allow access to manage all files\". You can also open it from here at any time. The app checks the real state when you return.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

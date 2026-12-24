@@ -45,14 +45,14 @@ SAF is privacy-preserving and avoids broad storage permission, but:
 - Provider enumeration may be slower or less complete than direct filesystem traversal.
 - Cloud-backed document providers may represent remote content; the app should clearly scope itself to local device storage or disclose provider origin.
 
-### 3.3 Optional All files access
-On Android 11+ broad shared-storage access uses `MANAGE_EXTERNAL_STORAGE` special app access. It is not an ordinary runtime permission. The app must:
-- Avoid requesting it at first launch.
-- Show an explanatory pre-permission screen.
-- Launch the appropriate Settings intent only after explicit user action.
-- Recheck access on resume.
-- Provide useful limited functionality if declined.
-- Keep this capability isolated behind a provider adapter.
+### 3.3 All files access
+On Android 11+ broad shared-storage access uses `MANAGE_EXTERNAL_STORAGE` special app access. It is not an ordinary runtime permission. Per the product-owner override recorded in ADR-012, the app:
+- Opens the All files access Settings screen on first launch (Android 11+) when access is not granted.
+- Records the first-launch request so it is not repeated on later launches.
+- Still explains the permission before manual requests from the overview or access screen.
+- Rechecks access on resume and when returning from Settings.
+- Provides useful limited functionality if declined (SAF folder access and indexed media).
+- Keeps this capability isolated behind a provider adapter.
 
 Protected locations, including certain app-private/system-managed areas, may remain inaccessible. Never promise unrestricted access to all device storage.
 
@@ -333,3 +333,8 @@ Capability evaluation must be centralized. UI must not infer permission state fr
 ### ADR-011: Test strategy under an offline-first environment
 - **Decision:** Pure JVM unit tests cover formatting, sorting, capability mapping, treemap layout, scan engine with a fake reader/sink, and deletion use case with a fake port. Room repository and provider boundary behavior run as instrumentation tests on the connected device; Compose UI tests cover overview and access screens.
 - **Reason:** Domain logic is fully testable without Android; platform integration is verified where a device is available.
+
+### ADR-012: Request All files access on first launch (product-owner override)
+- **Decision:** On the first launch on Android 11+, if All files access is not granted, the app opens `ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION` right away. A DataStore flag (`first_launch_access_prompted`) records that the request was shown so it does not repeat on later launches. The user still enables the permission in Android Settings. If it is declined, SAF folder access and indexed media still work.
+- **Reason:** The product owner stated that full storage analysis is the core feature and asked for the system access request on first open. This overrides the original SEC-002/NFR-002/AT-001 rule ("never request at launch").
+- **Consequences:** Original requirement text in `SRS.md` and `AGENT_PROMPT.md` is preserved; the deviation is recorded in `TRACEABILITY.md`. Android 8-10 have no All files access and are unchanged. `AppUiTest` records the flag before launching so UI tests stay on the overview screen.
