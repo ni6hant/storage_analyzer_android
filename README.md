@@ -119,6 +119,7 @@ Debug APK output: `app/build/outputs/apk/debug/app-debug.apk`. Release builds an
 
 - Permission gate: first launch opens Android Settings for All files access (Android 11+). If access is declined, the gate stays with an explanation and a button to open Settings.
 - Once access is granted, the app scans the primary storage volume and opens the folder tree at once. Later launches open the last saved tree right away.
+- Volume options at the top of the tree (Internal Storage, SD Card, USB, and other mounted volumes). Tapping a volume opens its saved tree or scans it. Mounted volumes update when you return to the app.
 - Overview with device capacity, scan status, last scan time and coverage (reached from the tree).
 - Settings screen with theme choices: Auto, Dark, White, and Black (AMOLED). The choice is saved in DataStore.
 - No Folder Access (SAF) or Indexed Media modes. The app is focused only on full storage analysis.

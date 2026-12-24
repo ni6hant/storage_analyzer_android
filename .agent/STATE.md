@@ -12,12 +12,13 @@
 - Core/domain: models, size formatter, entry sorter, squarified treemap layout, capability mapper, iterative cancellable scan engine with batching/issue tracking/cycle detection, deletion use case.
 - Data: Room entities/DAOs/repository (snapshots, entries, issues, granted trees), DataStore preferences, AccessManager, SAF provider, MediaStore virtual-tree provider, broad filesystem provider, Android deletion port with MediaStore consent support.
 - UI: single-activity Compose app with permission gate / Overview, Browser (list + treemap + breadcrumbs + filter/sort + file selection), Settings (theme: Auto, Dark, White, Black (AMOLED)), deletion review/result dialogs, progress/partial/stale/empty states. Access screen, Folder Access (SAF) and Indexed Media were removed from the UI/flow.
-- Tests: unit tests for all pure logic; instrumented Room repository tests; provider boundary tests; Compose UI tests for overview and access.
+- Tests: unit tests for all pure logic (including volume naming); instrumented Room repository tests; provider boundary tests; Compose UI tests for the permission gate and Settings.
 - Docs: README updated, `TRACEABILITY.md` added, ADR-006..011 added to `ARCHITECTURE.md`, status added to `IMPLEMENTATION.md`.
 
 ## Verification evidence
 - `./gradlew assembleDebug testDebugUnitTest`: passed (CapabilityMapper 5, DeleteSelectedFilesUseCase 5, EntrySorter 5, ScanEngine 9, SizeFormatter 5, TreemapLayout 5 = 34).
 - `./gradlew connectedDebugAndroidTest`: passed on M2101K6P Android 16 (AppUiTest + StorageRepositoryInstrumentedTest + ProvidersInstrumentedTest = 11).
+- Volume selector check (debug APK, Android 16, all files access granted): the tree screen showed an "Internal Storage" chip at the top; no SD card or USB hardware was connected, so switching to removable volumes was not exercised. `VolumeNamingTest` (5 tests) passed.
 - ADR-013 device check (debug APK, fresh data, Android 16): launch opened Android Settings for All files access; Back showed the permission gate with no Folder Access or Indexed Media. After access was granted, the app auto-scanned Internal shared storage (46.1 GB, 1890 files, 94 folders, 2 issues) and opened the folder tree. Browser Settings opened the Settings screen with Auto, Dark, White, Black (AMOLED). A screenshot after selecting Black (AMOLED) showed a pure black background. Auto was selected again afterwards. No fatal exceptions.
 - Manual device check (debug APK, before ADR-012): fresh launch shows no permission prompt; MediaStore scan with temporary adb grant produced 600 MB, 666 files, 23 folders; opened `DCIM > Camera`; treemap rendered same item count; selected one file; review dialog showed exact name and 3.35 MB; after force-stop/restart the last scan was still shown; revoking media permission showed the cached-results warning; no fatal exceptions. App data cleared and media permissions revoked afterwards. One real photo was never deleted.
 
@@ -35,7 +36,7 @@
 - Release build/signing is owned by the user.
 
 ## Known limitations / unverified
-- SAF picker end-to-end, All files grant (toggle) flow, MediaStore consent deletion, real deletion on device, removable volumes, Android 8-11 compatibility were not exercised. The first-launch Settings request itself was verified on device.
+- SAF picker end-to-end, All files grant (toggle) flow, MediaStore consent deletion, real deletion on device, removable volumes (SD card/USB) end-to-end, Android 8-11 compatibility were not exercised. The first-launch Settings request itself was verified on device.
 - MediaStore deletion on Android 8-10 is intentionally not offered (reported as unsupported).
 - Google Play policy approval for `MANAGE_EXTERNAL_STORAGE` is unresolved and not assumed.
 - Size figures are logical lengths, not physical disk allocation.

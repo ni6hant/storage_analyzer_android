@@ -88,6 +88,28 @@ fun BrowserScreen(state: UiState, vm: MainViewModel) {
             TextButton(onClick = { vm.openSettings() }) { Text("Settings") }
         }
 
+        // Storage volume options at the top: Internal Storage, SD Card, USB, and other volumes.
+        val volumes = state.access.volumes
+        if (volumes.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                volumes.forEachIndexed { index, volume ->
+                    if (index > 0) Spacer(Modifier.width(8.dp))
+                    FilterChip(
+                        selected = session?.locationKey == volume.path,
+                        onClick = { vm.selectVolume(volume) },
+                        enabled = !state.scan.running,
+                        label = { Text(volume.name) }
+                    )
+                }
+            }
+        }
+
         // Breadcrumb / current path (FR-004)
         if (browser.ancestors.isNotEmpty()) {
             Row(

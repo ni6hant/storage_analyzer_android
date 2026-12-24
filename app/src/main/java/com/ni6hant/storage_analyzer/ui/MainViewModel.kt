@@ -144,10 +144,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (s.loading || !s.access.allFilesGranted || s.scan.running) return
         autoOpenHandled = true
         val last = s.lastSession
-        if (last != null && last.sourceType == SourceType.ALL_FILES) {
+        val availablePaths = s.access.volumes.map { it.path }.toSet()
+        if (last != null && last.sourceType == SourceType.ALL_FILES && last.locationKey in availablePaths) {
             viewModelScope.launch { openSession(last.id) }
         } else {
             startPrimaryVolumeScan()
+        }
+    }
+
+    /** Switches the tree to another connected volume: opens its saved tree, or scans it if none exists. */
+    fun selectVolume(volume: VolumeRoot) {
+        if (_state.value.scan.running) {
+            postMessage("Wait for the current scan to finish.")
+            return
+        }
+        viewModelScope.launch {
+            val existing = withContext(Dispatchers.IO) {
+                repository.latestSessionForLocation(SourceType.ALL_FILES.name, volume.path)
+            }
+            if (existing != null) {
+                openSession(existing.id)
+            } else {
+                closeBrowser()
+                startAllFilesScan(volume)
+            }
         }
     }
 
@@ -547,8 +567,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 ?: runCatching { fileSystemVolumes.volumeForPath(session.locationKey) }.getOrNull()
             if (volume != null) {
                 startAllFilesScan(volume)
-                return
+            } else {
+                postMessage("This storage is not connected. Connect it and try again.")
             }
+            return
         }
         startPrimaryVolumeScan()
     }

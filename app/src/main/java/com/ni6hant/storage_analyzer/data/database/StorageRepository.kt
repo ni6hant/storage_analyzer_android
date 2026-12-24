@@ -67,6 +67,9 @@ class StorageRepository(private val db: AppDatabase) : ScanSink {
 
     suspend fun latestSession(): ScanSession? = scanDao.latestSession()?.toModel()
 
+    suspend fun latestSessionForLocation(sourceType: String, locationKey: String): ScanSession? =
+        scanDao.sessionsForLocation(sourceType, locationKey).firstOrNull()?.toModel()
+
     suspend fun session(sessionId: String): ScanSession? = scanDao.session(sessionId)?.toModel()
 
     suspend fun rootEntry(sessionId: String): StorageEntry? = scanDao.rootEntry(sessionId)?.toModel()

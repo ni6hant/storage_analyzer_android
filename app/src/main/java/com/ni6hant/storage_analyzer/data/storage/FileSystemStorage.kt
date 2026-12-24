@@ -31,7 +31,22 @@ data class VolumeRoot(
     val freeBytes: Long?
 )
 
-/** Discovers mounted storage volumes for the optional All files access mode (FR-015). */
+/** Gives stable, short labels for storage options: Internal Storage, SD Card, USB, or the system description. */
+fun volumeDisplayName(isPrimary: Boolean, description: String?, removable: Boolean): String {
+    if (isPrimary) return "Internal Storage"
+    val raw = description?.trim().orEmpty()
+    if (raw.isNotEmpty()) {
+        val lower = raw.lowercase()
+        return when {
+            "usb" in lower -> "USB"
+            "sd" in lower || "memory card" in lower || "microsd" in lower -> "SD Card"
+            else -> raw
+        }
+    }
+    return if (removable) "Removable Storage" else "Storage"
+}
+
+/** Discovers mounted storage volumes for the All files access mode (FR-015). */
 class FileSystemVolumes(private val context: Context) {
     fun mountedVolumes(): List<VolumeRoot> {
         val result = mutableListOf<VolumeRoot>()
@@ -40,14 +55,10 @@ class FileSystemVolumes(private val context: Context) {
                 val manager = context.getSystemService(StorageManager::class.java)
                 manager?.storageVolumes?.forEach { volume ->
                     val dir = runCatching { volume.directory }.getOrNull() ?: return@forEach
-                    if (volume.state != Environment.MEDIA_MOUNTED || !dir.isDirectory || !dir.canRead()) return@forEach
+                    if (volume.state != Environment.MEDIA_MOUNTED || !dir.isDirectory) return@forEach
                     val stat = runCatching { StatFs(dir.absolutePath) }.getOrNull()
                     val description = runCatching { volume.getDescription(context) }.getOrNull()
-                    val name = when {
-                        volume.isPrimary -> "Internal shared storage"
-                        !description.isNullOrBlank() -> description
-                        else -> dir.name
-                    }
+                    val name = volumeDisplayName(volume.isPrimary, description, volume.isRemovable)
                     result += VolumeRoot(
                         name = name,
                         path = dir.absolutePath,
@@ -64,7 +75,7 @@ class FileSystemVolumes(private val context: Context) {
             if (fallback != null && fallback.isDirectory && fallback.canRead()) {
                 val stat = runCatching { StatFs(fallback.absolutePath) }.getOrNull()
                 result += VolumeRoot(
-                    name = "Internal shared storage",
+                    name = volumeDisplayName(isPrimary = true, description = null, removable = false),
                     path = fallback.absolutePath,
                     removable = false,
                     totalBytes = stat?.totalBytes,
