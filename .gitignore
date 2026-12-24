@@ -19,6 +19,8 @@ dist/
 *.jks
 *.keystore
 keystore.properties
+built_version.bat
+signing.init.gradle
 
 # OS
 .DS_Store
@@ -29,3 +31,5 @@ Thumbs.db
 
 # Play Store assets and listing drafts (kept local)
 /PlayStore/
+
+
