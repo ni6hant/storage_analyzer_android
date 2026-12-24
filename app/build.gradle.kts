@@ -6,11 +6,11 @@ plugins {
 }
 
 android {
-    namespace = "com.storageanalyzer"
+    namespace = "com.ni6hant.storage_analyzer"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.storageanalyzer"
+        applicationId = "com.ni6hant.storage_analyzer"
         minSdk = 26
         targetSdk = 35
         versionCode = 1
