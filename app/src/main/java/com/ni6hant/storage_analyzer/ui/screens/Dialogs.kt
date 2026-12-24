@@ -42,8 +42,17 @@ fun IssuesDialog(state: UiState, vm: MainViewModel) {
                 if (browser.issues.isEmpty()) {
                     Text("No issue details are stored for this scan.", style = MaterialTheme.typography.bodySmall)
                 }
-                browser.issues.forEach { issue ->
-                    Text("• ${issue.message}", style = MaterialTheme.typography.bodySmall)
+                browser.issues.forEachIndexed { index, issue ->
+                    if (index > 0) HorizontalDivider()
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("• ${issue.message}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+                        val path = issue.entryHandle?.takeIf { it.isNotBlank() }
+                        Text(
+                            if (path != null) "Path: $path" else "Path: not available for this item",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
                 if ((browser.session?.issueCount ?: 0) > browser.issues.size) {
                     Text(
