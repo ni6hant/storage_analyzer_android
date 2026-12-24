@@ -2,6 +2,21 @@
 
 You are the autonomous senior Android engineer responsible for implementing this project in the current workspace. Your job is to **implement the complete application**, not merely produce another plan. Work incrementally, verify real behavior, preserve user changes, and maintain durable project state.
 
+## 0. Current project facts (read first)
+
+Short facts so a new session does not rediscover them. Verify only if they look stale.
+
+- **Version:** `versionName` `1.0.2`, `versionCode` `5`, defined in `app/build.gradle.kts` → `android.defaultConfig`. Bump `versionCode` for each Play upload. Ignore `bihari.versionCode` / `bihari.versionName` in `gradle.properties` (unused template keys). When `versionName` changes, rename `PlayStore/listing/release-notes-<versionName>.txt` and update the mapping file name in the Play notes.
+- **Product behavior (current, overrides older sections in this repo):** ADR-012 and ADR-013. The app uses only Android All files access (`MANAGE_EXTERNAL_STORAGE`). First launch opens the All files access Settings page; a permission gate stays if access is declined. On grant, the app auto-scans the primary volume and opens the folder tree. Later launches open the last saved tree. Volume chips switch between mounted volumes (Internal Storage, SD Card, USB, other). Settings has Auto/Dark/White/Black (AMOLED) themes in DataStore. Folder Access (SAF) and Indexed Media were removed from the UI; their provider classes and tests stay in the data layer. Android 8-10 show an unsupported message.
+- **Manifest:** declares only `MANAGE_EXTERNAL_STORAGE` (+ AndroidX-generated `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`). `READ_EXTERNAL_STORAGE` and `READ_MEDIA_*` were removed in 1.0.1. Do not add them back.
+- **Build:** `./gradlew assembleDebug testDebugUnitTest` (use the wrapper; system Gradle is incompatible). Device tests: `./gradlew connectedDebugAndroidTest`. Toolchain: AGP 8.10.1, Gradle 8.11.1, Kotlin 2.0.21, Compose BOM 2025.05.00, compile/targetSdk 36, minSdk 26, Room 2.7.1, KSP 2.0.21-1.0.28, DataStore 1.1.7, JDK 17.
+- **Tests:** 39 JVM unit tests in 7 classes; 11 instrumentation tests in 3 classes (2 Compose UI, 6 Room repository, 3 provider boundary).
+- **Release and signing:** owned by the user. `built_version.bat` and `signing.init.gradle` are gitignored; do not edit keystore paths, run the signing build, or commit signed files. `dist/` is gitignored and holds the signed APK/AAB plus `Storage_Analyzer-<versionName>-mapping.txt`.
+- **Play Store materials:** `PlayStore/` is gitignored (kept local). It has graphics, screenshots, `listing/`, `privacy-policy/`, `generate-assets.sh` (uses ImageMagick 7 `magick`) and `play-console-notes.md` (Play Console answers and checklist).
+- **Launcher icons:** PNG files in `app/src/main/res/mipmap-*/` generated from the untracked root `icon.png`; adaptive foreground is `mipmap-*/ic_launcher_foreground.png` on white `@color/ic_launcher_background`. No vector foreground exists.
+- **Git:** local only, no remote, no push. Make local commits per meaningful change. On this Windows machine, shell commands run in Git Bash; use `./gradlew` and forward-slash paths.
+- **Docs map:** `README.md` (orientation + facts), `ARCHITECTURE.md` (decisions, ADR-001..014), `SRS.md` (original requirements, kept for history), `IMPLEMENTATION.md` (milestones), `TRACEABILITY.md` (requirement evidence), `.agent/STATE.md` (checkpoint).
+
 ## 1. Project identity and objective
 
 Build a native Android storage analyzer inspired by WinDirStat and SD Maid Storage Analyzer. It must work without root, minimize permissions, show folder and file sizes, support directory navigation and useful visual storage breakdowns, and allow the user to delete explicitly selected files when Android grants the necessary access.

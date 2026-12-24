@@ -4,13 +4,15 @@
 
 Use a **single native Android application** written in Kotlin. Keep the architecture layered and modular by responsibility, but do not introduce microservices or a separate backend. The product is a local storage utility and has no confirmed network requirement.
 
-Recommended pattern:
-- Jetpack Compose UI.
-- ViewModels exposing immutable UI state via `StateFlow`.
-- Use-case layer for scan orchestration, aggregation, and deletion.
-- Storage-provider abstraction for SAF, MediaStore, and optional broad filesystem access.
-- Room for scan snapshots and DataStore for preferences.
+Implemented pattern:
+- Jetpack Compose UI (single activity, sealed `Screen` state, `BackHandler`).
+- `MainViewModel` exposing immutable UI state via `StateFlow`.
+- Domain use cases: `ScanEngine` (scan orchestration, aggregation, issues) and `DeleteSelectedFilesUseCase`.
+- Storage-provider abstraction (`StorageTreeReader`) with `FileSystemStorage` as the only provider reached by the UI. `SafStorage` and `MediaStoreStorage` remain in the data layer and tests as legacy paths (ADR-013).
+- Room for scan snapshots, entries and issues; DataStore for the theme and the first-launch flag.
 - Kotlin Coroutines for asynchronous work and cancellation.
+
+Current build identity: `versionName` 1.0.2, `versionCode` 5, `applicationId` `com.ni6hant.storage_analyzer`, `compileSdk`/`targetSdk` 36, `minSdk` 26. Both version fields are in `app/build.gradle.kts` only.
 
 ## 2. Technology selection and trade-offs
 
@@ -31,7 +33,7 @@ Use current stable compatible dependency versions after environment inspection. 
 
 ## 3. Android storage access model
 
-The architecture must represent three distinct access paths.
+The architecture originally defined three access paths. Per ADR-012 and ADR-013 the shipped app uses only path 3.3 (All files access). Sections 3.1 and 3.2 describe the remaining data-layer provider classes and their tests; no UI or ViewModel path calls them. The manifest declares only `MANAGE_EXTERNAL_STORAGE`.
 
 ### 3.1 MediaStore
 Use MediaStore for indexed media collections and supported metadata queries. It is not a complete general-purpose directory walker. Media permissions and Android Photo Picker requirements vary by API level and use case. Do not request image/video/audio permissions unless the actual feature and current platform rules require them.
@@ -107,45 +109,43 @@ flowchart TB
 - **Room:** persist scan sessions and normalized entries or a compact hierarchy.
 - **DataStore:** persist view preferences, selected roots, and onboarding/access explanation state.
 
-## 5. Suggested package layout
+## 5. Actual package layout
+
+Single `:app` module, package `com.ni6hant.storage_analyzer`:
 
 ```text
 app/
+  build.gradle.kts                  # versions (versionCode/versionName), SDK levels, R8 + shrink config
+  proguard-rules.pro                # empty rules file (comments only)
   src/main/
-    AndroidManifest.xml
-    java/<package>/
-      app/
+    AndroidManifest.xml             # only MANAGE_EXTERNAL_STORAGE
+    java/com/ni6hant/storage_analyzer/
       core/
-        model/
-        result/
-        formatting/
+        format/    EntrySorter.kt, SizeFormatter.kt
+        model/     Models.kt, UiEnums.kt
       data/
-        database/
-        preferences/
-        storage/
-          StorageProvider.kt
-          SafStorageProvider.kt
-          MediaStoreProvider.kt
-          FileSystemStorageProvider.kt
-          StorageRepositoryImpl.kt
+        database/  AppDatabase.kt, Daos.kt, Entities.kt, StorageRepository.kt
+        preferences/ UserPreferences.kt   # DataStore: theme, first-launch flag
+        storage/   AccessManager.kt, AndroidDeletionPort.kt, FileSystemStorage.kt,
+                   MediaStoreStorage.kt (legacy), SafStorage.kt (legacy)
       domain/
-        scan/
-        deletion/
-        access/
-        aggregation/
-      presentation/
-        overview/
-        browser/
-        treemap/
-        permissions/
-        deletion/
-        settings/
-      navigation/
-  src/test/
-  src/androidTest/
+        access/    CapabilityMapper.kt
+        deletion/  DeleteSelectedFilesUseCase.kt
+        scan/      ScanEngine.kt
+        treemap/   TreemapLayout.kt
+      ui/          MainActivity.kt, MainViewModel.kt, UiState.kt, Components.kt
+        screens/   BrowserScreen.kt, OverviewScreen.kt, SettingsScreen.kt,
+                   TreemapView.kt, Dialogs.kt
+        theme/     Theme.kt
+    res/
+      mipmap-*/           ic_launcher.png, ic_launcher_foreground.png (PNG from root icon.png)
+      mipmap-anydpi-v26/  ic_launcher.xml (adaptive, white @color/ic_launcher_background)
+      values/             colors.xml, strings.xml, themes.xml
+  src/test/                          # 7 JVM unit test classes (39 tests)
+  src/androidTest/                   # AppUiTest, StorageRepositoryInstrumentedTest, ProvidersInstrumentedTest (11 tests)
 ```
 
-The exact package naming and module split are implementation decisions after repository inspection. Start with one Gradle app module unless build size or testability demonstrates a need for more.
+Root tools: `built_version.bat` and `signing.init.gradle` (gitignored, user-owned release signing); `PlayStore/` (gitignored local store assets and Play Console notes).
 
 ## 6. Core domain model
 
@@ -340,6 +340,14 @@ Capability evaluation must be centralized. UI must not infer permission state fr
 - **Consequences:** SAF and MediaStore provider classes and their tests remain in the data layer for now, but no UI or ViewModel path uses them. `SourceType` keeps its enum values so existing stored sessions and domain tests remain valid. Android 11+ is required for the app to work.
 
 ### ADR-012: Request All files access on first launch (product-owner override)
-- **Decision:** On the first launch on Android 11+, if All files access is not granted, the app opens `ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION` right away. A DataStore flag (`first_launch_access_prompted`) records that the request was shown so it does not repeat on later launches. The user still enables the permission in Android Settings. If it is declined, SAF folder access and indexed media still work.
+- **Decision:** On the first launch on Android 11+, if All files access is not granted, the app opens `ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION` right away. A DataStore flag (`first_launch_access_prompted`) records that the request was shown so it does not repeat on later launches. The user still enables the permission in Android Settings. If it is declined, a permission gate with a retry button stays (the SAF/MediaStore fallback was later removed by ADR-013).
 - **Reason:** The product owner stated that full storage analysis is the core feature and asked for the system access request on first open. This overrides the original SEC-002/NFR-002/AT-001 rule ("never request at launch").
-- **Consequences:** Original requirement text in `SRS.md` and `AGENT_PROMPT.md` is preserved; the deviation is recorded in `TRACEABILITY.md`. Android 8-10 have no All files access and are unchanged. `AppUiTest` records the flag before launching so UI tests stay on the overview screen.
+- **Consequences:** Original requirement text in `SRS.md` and `AGENT_PROMPT.md` is preserved; the deviation is recorded in `TRACEABILITY.md`. Android 8-10 have no All files access and show an unsupported message. `AppUiTest` records the flag before launching so UI tests stay on the overview screen.
+- **Later change (ADR-013):** the UI no longer falls back to SAF or indexed media. All files access is required.
+
+### ADR-014: Release build, versioning, Play Store constraints, and icons
+- **Decision:** `versionName`/`versionCode` live only in `app/build.gradle.kts` (`android.defaultConfig`). Current release: `versionName` 1.0.2, `versionCode` 5. `compileSdk`/`targetSdk` 36 (Play requires target API 36 for new releases), `minSdk` 26. Release build sets `isMinifyEnabled = true`, `isShrinkResources = true`, `proguard-android-optimize.txt` + empty `app/proguard-rules.pro`, and `ndk.debugSymbolLevel = "FULL"`. The launcher icons are PNGs in `mipmap-*/` generated from the root `icon.png`; the adaptive foreground is `ic_launcher_foreground.png` on white, and the old vector foreground was deleted. `READ_EXTERNAL_STORAGE`, `READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO`, `READ_MEDIA_AUDIO` were removed from the manifest so Play does not request photo/video declarations.
+- **Release ownership:** `built_version.bat` and `signing.init.gradle` are gitignored and run only by the owner. `built_version.bat` copies the release APK, AAB and R8 `mapping.txt` into `dist/` as `Storage_Analyzer-<versionName>{.apk,.aab,-mapping.txt}`.
+- **Sizes measured:** APK 1.56 MB (1,560,364 bytes, was 8.1 MB); AAB 3.38 MB (3,378,137 bytes, was 7.8 MB); mapping about 26 MB.
+- **Play Console notes:** the AAB embeds the R8 mapping (`BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map`); upload the mapping file only if Play still warns. The native debug symbols warning is expected and harmless: the only `.so` files are pre-stripped AndroidX libraries, so `debugSymbolLevel` produces no symbol file. Google Play requires the All files access declaration and a demo video link; answers are in `PlayStore/play-console-notes.md`.
+- **Reason:** Play rejected target API 35, needed a bigger versionCode, and the release was too large; R8 shrinking cut the APK about 5×. Removing unused media permissions cleared the Play photo/video declaration error.

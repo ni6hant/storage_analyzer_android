@@ -1,14 +1,18 @@
 # Implementation Plan
 
-## Implementation status (2026-12-23)
+## Implementation status (2026-12-24)
 
-All milestones M0-M9 are implemented for the initial release. Authoritative evidence per requirement is in [TRACEABILITY.md](TRACEABILITY.md) and the current checkpoint is in [.agent/STATE.md](.agent/STATE.md).
+All milestones M0-M9 are implemented for the initial release. Current version: `versionName` 1.0.2, `versionCode` 5 (`app/build.gradle.kts`). Authoritative evidence per requirement is in [TRACEABILITY.md](TRACEABILITY.md) and the current checkpoint is in [.agent/STATE.md](.agent/STATE.md).
 
-- **Build:** `./gradlew assembleDebug testDebugUnitTest` passes; 34 unit tests pass.
-- **Device:** `./gradlew connectedDebugAndroidTest` passes on a Xiaomi M2101K6P (Android 16); 11 instrumentation/UI tests pass.
-- **Manual device check:** read-only MediaStore scan, navigation, treemap, selection, delete review dialog, restart persistence and revocation warning were observed; no crash.
-- **Not verified end-to-end:** SAF picker flow, All files grant flow, MediaStore consent deletion, real file deletion on device, removable volumes, Android 8-11.
-- **Not run:** release build/signing (done manually by the project owner).
+> **Note for new readers:** the milestones below are the original plan, kept for history. The product owner changed the scope in ADR-012, ADR-013 and ADR-014 (`ARCHITECTURE.md`): the app now uses All files access only, opens the All files access Settings page on first launch, auto-scans and opens the tree, removes SAF/MediaStore from the UI and the media permissions from the manifest, targets API 36, and ships with R8 shrinking. Where a completion criterion below conflicts with those ADRs, the ADR is current.
+
+- **Build:** `./gradlew assembleDebug testDebugUnitTest` passes; 39 unit tests in 7 classes pass.
+- **Device:** `./gradlew connectedDebugAndroidTest` passed on a Xiaomi M2101K6P (Android 16); 11 instrumentation/UI tests pass.
+- **Manual device check (debug):** All files access gate on first launch, auto-scan and auto-open tree (46.1 GB, 1890 files, 94 folders, 2 issues), theme switching (Black AMOLED showed a black background), issues dialog with paths, Download folder, last saved tree on restart; no crash.
+- **R8 release check (signed with debug key):** the 1.56 MB release APK ran the same flows on the test phone (theme persisted after force-stop, saved tree reopened, issues dialog paths, no crash entries).
+- **Play Store:** target API 36, manifest media permissions removed in 1.0.1, mapping file copied to `dist/`; Play Console upload and the All files access form + demo video are owner tasks (see `PlayStore/play-console-notes.md`).
+- **Not verified end-to-end:** SAF picker flow (removed from UI), MediaStore consent deletion (removed from UI), real file deletion on device, removable volumes (SD card/USB), Android 8-11.
+- **Release signing:** done only by the project owner with `built_version.bat` + `signing.init.gradle`.
 
 ## Development strategy
 
@@ -269,17 +273,19 @@ Implement in dependency order. Each milestone below defines the work expected of
 | FR-019, FR-020 | 3, 6, 8 |
 | NFR / SEC | All; final audit in 8–9 |
 
-## Final verification checklist
+## Final verification checklist (status as of 1.0.2)
 
-- [ ] Fresh install has no broad permission prompt.
-- [ ] SAF folder selection and persistent grant work.
-- [ ] Directory sizes and counts match test fixtures.
-- [ ] Inaccessible descendants produce partial/incomplete status.
-- [ ] List, breadcrumb, and treemap navigation work.
-- [ ] Scan cancellation preserves last successful snapshot.
-- [ ] Deletion requires confirmation and respects provider consent.
-- [ ] Denied/failed deletion is not reported as success.
-- [ ] Large scan does not freeze UI or exhaust memory.
-- [ ] Permission state is rechecked after returning from Settings.
-- [ ] Unit, integration, UI, and available device tests are recorded.
-- [ ] Git remains local, no remote is configured, and no secrets are committed.
+- [x] Directory sizes and counts match test fixtures.
+- [x] Inaccessible descendants produce partial/incomplete status.
+- [x] List, breadcrumb, and treemap navigation work.
+- [x] Scan cancellation preserves last successful snapshot (unit test).
+- [x] Deletion requires confirmation and respects provider authorization.
+- [x] Denied/failed deletion is not reported as success (unit test).
+- [x] Permission state is rechecked after returning from Settings (device check).
+- [x] Unit, integration, UI, and available device tests are recorded.
+- [x] Git remains local, no remote is configured, and no secrets are committed.
+- [ ] Fresh install has no broad permission prompt — overridden by ADR-012: fresh install opens All files access Settings (verified on device).
+- [ ] SAF folder selection and persistent grant work — removed from UI by ADR-013; provider boundary tests exist.
+- [ ] Large scan does not freeze UI or exhaust memory — only a 1890-file device scan observed; large-tree profiling not done.
+- [ ] Real deletion on device, removable volumes, and Android 8-11 were not exercised.
+- [ ] Play Store: upload 1.0.2 AAB (versionCode 5), fill All files access form, add demo video link, host privacy policy (owner tasks).

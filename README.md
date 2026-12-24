@@ -4,6 +4,21 @@ A privacy-conscious, non-root Android storage analyzer inspired by WinDirStat an
 
 > **Important platform constraint:** Android's scoped-storage model prevents an ordinary app from silently enumerating every shared-storage directory. Storage Analyzer is focused on one core feature: full storage analysis. It uses Android's All files access special app access for that purpose and clearly shows the scope actually scanned.
 
+## Project facts (for contributors and agents)
+
+Read this block first. It answers the common questions without searching the code.
+
+- **Current version:** `versionName` `1.0.2`, `versionCode` `5`. Defined only in `app/build.gradle.kts` in `android.defaultConfig` (around lines 16-17).
+- **To bump the version:** change `versionCode` and `versionName` in `app/build.gradle.kts`. Increase `versionCode` for every Play upload. Also rename `PlayStore/listing/release-notes-<versionName>.txt` if the version name changes. `gradle.properties` has unused template keys `bihari.versionCode`/`bihari.versionName`; ignore them.
+- **Toolchain:** Kotlin 2.0.21, Compose BOM 2025.05.00 + Material 3, AGP 8.10.1, Gradle 8.11.1 wrapper, `compileSdk`/`targetSdk` 36, `minSdk` 26, Room 2.7.1, KSP 2.0.21-1.0.28, DataStore 1.1.7, JDK 17 bytecode.
+- **Build and test:** use `./gradlew` (the system Gradle is not compatible). `./gradlew assembleDebug testDebugUnitTest` for debug + JVM tests. `./gradlew connectedDebugAndroidTest` for device tests (needs a connected device or emulator).
+- **Release:** the user builds and signs releases manually with `built_version.bat` and `signing.init.gradle` (both are gitignored). Do not run the signing build, do not touch keystore paths. The script puts signed `Storage_Analyzer-<versionName>.apk`, `Storage_Analyzer-<versionName>.aab` and `Storage_Analyzer-<versionName>-mapping.txt` in `dist/` (also gitignored).
+- **Git:** local repository only, no remote configured, no push. Make local commits per meaningful change. `icon.png` at the repo root is the untracked source logo.
+- **Play Store materials:** the `PlayStore/` folder is gitignored and kept local. It holds store graphics, screenshots, listing text, privacy policy, generator script, and the Play Console answer notes (`PlayStore/play-console-notes.md`).
+- **Icons:** launcher icons in `app/src/main/res/mipmap-*/` are PNGs generated from `icon.png`; the adaptive foreground is `ic_launcher_foreground.png` on a white background (`@color/ic_launcher_background`). There is no vector foreground.
+- **Tests:** 39 JVM unit tests in 7 classes; 11 instrumentation tests in 3 classes (2 Compose UI, 6 Room repository, 3 provider boundary).
+- **Current behavior:** All files access is the only storage permission and the only UI path. See "Implemented behavior" below and ADR-012, ADR-013, ADR-014 in [ARCHITECTURE.md](ARCHITECTURE.md).
+
 ## Project objectives
 
 - Show storage usage by directory and file, with readable sizes and item counts.
@@ -71,19 +86,19 @@ The implementation agent must verify current stable versions and the repository'
 
 ```mermaid
 flowchart TD
-    UI[Compose UI] --> VM[ViewModels / UI state]
-    VM --> UC[Scan and file-operation use cases]
-    UC --> REPO[Storage repository]
-    REPO --> SAF[SAF tree provider]
-    REPO --> MS[MediaStore provider]
-    REPO --> FS[Optional broad-access filesystem provider]
+    UI[Compose UI: gate, browser, overview, settings, dialogs] --> VM[MainViewModel / UI state]
+    VM --> UC[ScanEngine and DeleteSelectedFilesUseCase]
+    UC --> REPO[StorageRepository]
+    REPO --> FS[FileSystemStorage: All files access]
     UC --> DB[Room scan snapshots]
     VM --> PREF[DataStore preferences]
 ```
 
+`SafStorage` and `MediaStoreStorage` stay in the data layer and tests, but no UI or ViewModel path uses them (ADR-013).
+
 ## Repository structure
 
-The implementation agent should create the Android project structure after inspecting the target environment. A suggested package layout is documented in [ARCHITECTURE.md](ARCHITECTURE.md).
+The real package layout is in [ARCHITECTURE.md](ARCHITECTURE.md) section 5. Summary: single `:app` module, package `com.ni6hant.storage_analyzer`, with `core`, `data`, `domain` and `ui` packages. `app/src/test` holds JVM unit tests; `app/src/androidTest` holds instrumentation tests.
 
 ## Documentation
 
@@ -91,7 +106,9 @@ The implementation agent should create the Android project structure after inspe
 - [ARCHITECTURE.md](ARCHITECTURE.md) — platform constraints, component boundaries, data model, and decisions.
 - [IMPLEMENTATION.md](IMPLEMENTATION.md) — dependency-aware implementation milestones.
 - [AGENT_PROMPT.md](AGENT_PROMPT.md) — operational master prompt for an agentic coding tool.
-- [.agent/STATE.md](.agent/STATE.md) — initial persistent implementation state.
+- [.agent/STATE.md](.agent/STATE.md) — current persistent implementation checkpoint.
+- [TRACEABILITY.md](TRACEABILITY.md) — requirement status and evidence.
+- `PlayStore/play-console-notes.md` — local Play Console answers and release checklist (PlayStore is gitignored).
 
 ## Important platform and distribution notes
 
@@ -125,7 +142,8 @@ Debug APK output: `app/build/outputs/apk/debug/app-debug.apk`. Release builds an
 - No Folder Access (SAF) or Indexed Media modes. The app is focused only on full storage analysis.
 - Ranked folder/file browser with breadcrumbs, file metadata, filtering, sorting, proportional bars and multi-select for files.
 - WinDirStat-style squarified treemap that uses the same measured byte totals as the list, with the list as the accessible alternative.
-- Explicit delete selection, review dialog with count and total size, provider-specific deletion (SAF, MediaStore consent on Android 11+, guarded filesystem), honest per-item results and stale-result marking.
+- Explicit delete selection, review dialog with count and total size, guarded filesystem deletion (the UI only reaches the filesystem path), honest per-item results and stale-result marking. SAF and MediaStore delete code remains in the data layer but is unused by the UI.
+- Scan issues dialog that shows the exact path of each folder that could not be read.
 - Room snapshots that survive restart; cancelled or failed scans never replace the last completed snapshot.
 - Unknown sizes remain unknown (not zero), and inaccessible descendants mark ancestor totals as partial lower bounds.
 
@@ -136,17 +154,21 @@ Debug APK output: `app/build/outputs/apk/debug/app-debug.apk`. Release builds an
 - `compileSdk`/`targetSdk` 36, `minSdk` 26.
 - Room 2.7.1 with KSP 2.0.21-1.0.28; DataStore Preferences 1.1.7.
 - No Hilt (constructor injection is enough), no backend, no analytics, no network permission.
-- Release builds use R8 code shrinking and resource shrinking (`isMinifyEnabled = true`, `isShrinkResources = true`). The release APK is about 1.6 MB and the AAB is about 3.4 MB (down from 8.1 MB and 7.8 MB). `built_version.bat` also copies `mapping.txt` to `dist/` for Play deobfuscation.
+- Current version: `versionName` 1.0.2, `versionCode` 5 (`app/build.gradle.kts`).
+- Release builds use R8 code shrinking and resource shrinking (`isMinifyEnabled = true`, `isShrinkResources = true`), with `proguard-android-optimize.txt` and an empty `app/proguard-rules.pro`. Measured sizes: APK 1.56 MB (1,560,364 bytes, was 8.1 MB) and AAB 3.38 MB (3,378,137 bytes, was 7.8 MB); `mapping.txt` is about 26 MB.
+- `ndk.debugSymbolLevel = "FULL"` is set, but the only `.so` files are pre-stripped AndroidX libraries, so no native symbol file is produced.
+- `built_version.bat` copies `mapping.txt` to `dist/Storage_Analyzer-<versionName>-mapping.txt` for Play deobfuscation.
 
 ### Permissions
 
 - On the first launch, the app opens Android Settings for All files access (`MANAGE_EXTERNAL_STORAGE`) on Android 11+. The user turns it on there. The request is recorded and is not repeated on later launches. This is a product-owner override of SEC-002/NFR-002; see ADR-012 and ADR-013 in [ARCHITECTURE.md](ARCHITECTURE.md).
 - All files access is required for the app's core feature. Android 8-10 have no All files access; on those versions the app shows an unsupported message.
-- The manifest declares only `MANAGE_EXTERNAL_STORAGE`. Unused media read permissions (`READ_EXTERNAL_STORAGE`, `READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO`, `READ_MEDIA_AUDIO`) were removed; the app UI does not use SAF or MediaStore modes. Google Play approval for `MANAGE_EXTERNAL_STORAGE` is required for distribution and is not guaranteed.
+- The manifest declares only `MANAGE_EXTERNAL_STORAGE` (plus the AndroidX-generated `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`). Unused media read permissions (`READ_EXTERNAL_STORAGE`, `READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO`, `READ_MEDIA_AUDIO`) were removed in version 1.0.1, so Play Console no longer asks for photo/video declarations. The app UI does not use SAF or MediaStore modes.
+- Google Play approval for `MANAGE_EXTERNAL_STORAGE` is required for distribution and is not guaranteed. Play requires the Sensitive app permissions → All files access declaration plus a demo video link; see `PlayStore/play-console-notes.md`.
 
 ### Verification status
 
-See [TRACEABILITY.md](TRACEABILITY.md) for requirement-by-requirement status and evidence, and [.agent/STATE.md](.agent/STATE.md) for the current checkpoint. Unit tests (34) and device tests (11 on a Xiaomi M2101K6P, Android 16) passed. SAF picker flow, All files grant flow, MediaStore consent dialog, real deletion on device, removable volumes and Android 8-11 were not exercised in this environment.
+See [TRACEABILITY.md](TRACEABILITY.md) for requirement-by-requirement status and evidence, and [.agent/STATE.md](.agent/STATE.md) for the current checkpoint. 39 JVM unit tests pass. 11 device tests passed on a Xiaomi M2101K6P (Android 16). The R8 release APK was also checked on that device: first launch opened the All files access Settings page, after access the app auto-scanned 46.1 GB (1890 files, 94 folders, 2 issues) and opened the tree, the theme choice survived a force-stop, the saved tree reopened, the issues dialog showed exact paths, the Download folder opened, and logcat had no crash entries. SAF picker flow, MediaStore consent dialog, real deletion on device, removable volumes (SD card/USB) and Android 8-11 were not exercised in this environment.
 
 ## Source references
 
@@ -158,4 +180,4 @@ See [TRACEABILITY.md](TRACEABILITY.md) for requirement-by-requirement status and
 
 ## Project status
 
-The initial release implementation is complete and builds as a debug APK. See [TRACEABILITY.md](TRACEABILITY.md) for verified vs. unverified items and [.agent/STATE.md](.agent/STATE.md) for the session checkpoint.
+The initial release (1.0.2, versionCode 5) is implemented and ready for Play Store upload by the owner. The release build uses R8 shrinking. See [TRACEABILITY.md](TRACEABILITY.md) for verified vs. unverified items, [.agent/STATE.md](.agent/STATE.md) for the session checkpoint, and `PlayStore/play-console-notes.md` for the Play Console forms and checklist.

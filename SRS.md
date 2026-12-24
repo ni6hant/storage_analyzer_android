@@ -13,6 +13,20 @@ Specify a non-root Android application that analyzes accessible storage, present
 
 The screenshots show a storage root with folder sizes, item counts, proportional bars, path navigation, and refresh/scan affordances. They do not establish exact colors, branding, navigation structure, or required chart type.
 
+### 2.1 Current product scope (as implemented, version 1.0.2 / versionCode 5)
+
+This document is the original requirement baseline and is kept for history. The product owner changed the scope; the current behavior is:
+
+- The app requires Android **All files access** (`MANAGE_EXTERNAL_STORAGE`) and shows an unsupported message on Android 8-10. `minSdk` is 26, `targetSdk` is 36 (ADR-012, ADR-013).
+- First launch opens the Android Settings page for All files access. The request is not repeated. If access is declined, a permission gate with a retry button stays.
+- When access is granted, the app auto-scans the primary volume and opens the folder tree. Later launches open the last saved tree.
+- Folder Access (SAF) and Indexed Media modes were removed from the UI. Their provider code and tests stay in the data layer only.
+- Volume chips switch between mounted volumes (Internal Storage, SD Card, USB, other). The Overview screen shows capacity, scan status, last scan and coverage. Settings offers Auto, Dark, White, and Black (AMOLED) themes.
+- The manifest declares only `MANAGE_EXTERNAL_STORAGE`. Media read permissions (`READ_EXTERNAL_STORAGE`, `READ_MEDIA_*`) were removed in 1.0.1.
+- Requirements FR-007, FR-008, FR-009, NFR-002 (launch part), SEC-002 and AT-001/AT-007 are overridden as recorded in `TRACEABILITY.md` and `ARCHITECTURE.md` ADR-012/ADR-013.
+
+The requirement text below is unchanged from the original specification.
+
 ## 3. Product scope
 
 ### 3.1 Confirmed objectives
@@ -253,11 +267,10 @@ Errors should be actionable and concise. Do not expose stack traces in the UI.
 | AT-013 | Treemap area and list proportions match the same measured byte totals. |
 | AT-014 | Revoked access, unavailable volume, and provider exceptions are handled without crash. |
 
-## 12. Open decisions
+## 12. Open decisions (resolved)
 
-These do not block a sensible initial implementation, but should be confirmed before release:
-1. Minimum Android version.
-2. Distribution channel: Google Play, direct APK, or both.
-3. Whether optional All files access is acceptable for the product and distribution strategy.
-4. Whether removable SD cards are a release requirement.
-5. Whether the treemap should be the default view or an alternate view.
+1. Minimum Android version: `minSdk` 26; the app needs All files access, so Android 11+ works and Android 8-10 show an unsupported message.
+2. Distribution channel: Google Play (internal testing first) plus the signed APK in `dist/` for direct install. Target API 36 is required by Play.
+3. All files access: required, not optional (product-owner decision, ADR-012/ADR-013). Play policy approval is still pending and not assumed.
+4. Removable SD cards: listed in the volume selector together with USB; no physical card was available for testing.
+5. Treemap: alternate view; the ranked folder list is the default and the accessible alternative.
