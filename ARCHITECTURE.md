@@ -132,7 +132,7 @@ app/
         access/    CapabilityMapper.kt
         deletion/  DeleteSelectedFilesUseCase.kt
         scan/      ScanEngine.kt
-        treemap/   TreemapLayout.kt
+        treemap/   TreemapLayout.kt, ExtensionBreakdown.kt
       ui/          MainActivity.kt, MainViewModel.kt, UiState.kt, Components.kt
         screens/   BrowserScreen.kt, OverviewScreen.kt, SettingsScreen.kt,
                    TreemapView.kt, Dialogs.kt
@@ -203,7 +203,7 @@ The folder list uses measured bytes to calculate bar proportion:
 
 `proportion = itemBytes / parentMeasuredBytes`
 
-Guard zero/unknown denominators and clamp display values. The treemap uses the same byte model and a deterministic layout algorithm (e.g. squarified treemap) implemented in Kotlin or a small UI-independent module.
+Guard zero/unknown denominators and clamp display values. The treemap uses the same byte model and a deterministic squarified layout algorithm (`TreemapLayout`). Its blocks are **file-extension groups**, not folders: `ExtensionBreakdown.group` sums known bytes per extension (lowercase, no dot; names with no usable extension share "No extension"; >20 extensions merge the smallest into "Other") and sorts largest first. It reads all files under the current folder through `StorageRepository.filesUnder` (walks the session's entries in memory), so it runs off the main thread and only when the Treemap view is shown (`MainViewModel.computeTreemap`). `TreemapView` assigns a vibrant color per group by size order, picks black/white text by luminance, and shows a legend with extension, file count and size. Tiles are not clickable; the list view handles opening folders and selecting files.
 
 For very large trees:
 - Render only the current scope or a bounded number of visible nodes.

@@ -7,6 +7,7 @@ import com.ni6hant.storage_analyzer.core.model.ScanSession
 import com.ni6hant.storage_analyzer.core.model.StorageEntry
 import com.ni6hant.storage_analyzer.domain.scan.ScanIssueRecord
 import com.ni6hant.storage_analyzer.domain.scan.ScanSink
+import com.ni6hant.storage_analyzer.domain.treemap.ExtensionFile
 
 data class GrantedTree(
     val uri: String,
@@ -80,6 +81,29 @@ class StorageRepository(private val db: AppDatabase) : ScanSink {
         scanDao.children(sessionId, parentId).map { it.toModel() }
 
     suspend fun issues(sessionId: String): List<ScanIssue> = scanDao.issues(sessionId).map { it.toModel() }
+
+    /**
+     * All files inside the subtree of [rootId] (folders skipped). Used by the
+     * treemap extension breakdown. Reads the whole session once, so call it on
+     * the IO dispatcher and only when the treemap is requested.
+     */
+    suspend fun filesUnder(sessionId: String, rootId: String): List<ExtensionFile> {
+        val rows = scanDao.sessionTreeRows(sessionId)
+        val byId = rows.associateBy { it.id }
+        val childrenByParent = rows.groupBy { it.parentId }
+        val files = ArrayList<ExtensionFile>()
+        val stack = ArrayDeque<String>()
+        stack.addLast(rootId)
+        while (stack.isNotEmpty()) {
+            val id = stack.removeLast()
+            val row = byId[id]
+            if (row != null && row.kind == EntryKind.FILE.name) {
+                files += ExtensionFile(row.name, row.sizeBytes)
+            }
+            childrenByParent[id]?.forEach { stack.addLast(it.id) }
+        }
+        return files
+    }
 
     suspend fun issueCount(sessionId: String): Int = scanDao.issueCount(sessionId)
 

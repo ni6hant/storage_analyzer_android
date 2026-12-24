@@ -13,7 +13,7 @@ Status legend:
 
 | Check | Command / device | Result |
 |---|---|---|
-| Debug build + unit tests | `./gradlew assembleDebug testDebugUnitTest` | Passed. 39 unit tests in 7 classes. APK at `app/build/outputs/apk/debug/app-debug.apk`. |
+| Debug build + unit tests | `./gradlew assembleDebug testDebugUnitTest` | Passed. 46 unit tests in 8 classes. APK at `app/build/outputs/apk/debug/app-debug.apk`. |
 | Device tests | `./gradlew connectedDebugAndroidTest` on Xiaomi M2101K6P, Android 16 (API 36) | Passed. 11 tests: UI (2), Room repository (6), provider boundaries (3). |
 | Manual device run (debug build) | Debug APK installed on M2101K6P, Android 16 | Fresh launch opens Android Settings for All files access; Back shows the permission gate (no Folder Access or Indexed Media). After granting access, the app scanned Internal shared storage automatically (46.1 GB, 1890 files, 94 folders, 2 issues) and opened the folder tree. Settings from the tree shows Auto, Dark, White, Black (AMOLED); Black (AMOLED) showed a pure black background with a dark card; Auto stayed selectable. No crashes in logcat. |
 | Manual device run (R8 release build, debug-signed for testing) | Release APK (1.56 MB) installed on M2101K6P, Android 16 | Fresh install opened the All files access Settings gate. After `appops set ... MANAGE_EXTERNAL_STORAGE allow`, the app auto-scanned 46.1 GB (1890 files, 94 folders, 2 issues) and opened the tree. Theme switch persisted after a force-stop. The saved tree reopened after restart. Issues dialog showed exact paths. The Download folder opened. No crash entries in logcat. |
@@ -41,7 +41,7 @@ Status legend:
 | FR-015 Multiple storage volumes | Partially verified | `FileSystemVolumes` lists all mounted volumes (internal, SD card, USB, other) with `StorageManager` on Android 11+ and falls back to primary storage. Volume chips at the top of the tree switch between volumes and open a saved tree or scan a new one. `VolumeNamingTest` covers labels (Internal Storage, SD Card, USB, other, fallback); device showed the Internal Storage chip. No SD card or USB hardware was connected for an end-to-end test. |
 | FR-016 Local persistence | Verified | Room tests; device restart showed `Last scan`, `Indexed media`, `Measured: 600 MB in 666 files and 23 folders`, `Complete`. |
 | FR-017 Search and sorting | Verified | `EntrySorterTest` (size, name, type, case-insensitive filter); filtering and sort chips are implemented in the browser. Only default sort was used in the device check. |
-| FR-018 Treemap | Verified | `TreemapLayoutTest` checks proportional areas, no overlap, bounds, zero items and deterministic order. Device treemap showed `Treemap of 2 items` for `DCIM`, matching the 2 list rows. Treemap tap selection was not automated. |
+| FR-018 Treemap | Partially verified | `TreemapLayoutTest` checks proportional areas, no overlap, bounds, zero items and deterministic order; `ExtensionBreakdownTest` (7 tests) checks extension grouping, size ordering, label handling and the "Other" cap. The treemap now shows file-extension groups with a color legend instead of folder tiles; it is computed only when the Treemap view is shown. The updated treemap UI was not viewed on a device yet. |
 | FR-019 Cancellation and resilience | Partially verified | Unit tests cover cancellation (session discarded, no finalize), unreadable child folder, duplicate/cycle handles, unknown size, and root failure. Cancel button was not pressed on a long device scan. |
 | FR-020 Permission/access management | Verified | First launch opens All files Access Settings (ADR-012); permission gate with retry stays if declined; `AppUiTest` covers the gate; resume recheck observed on device. The Access screen and media permission prompt were removed with ADR-013. |
 
@@ -91,7 +91,7 @@ Status legend:
 | AT-010 Cached results survive restart with timestamp/staleness | Verified | Device restart showed last scan; Room tests. |
 | AT-011 Large fixture does not freeze UI or grow memory unbounded | Partially verified | 666-file MediaStore scan stayed responsive; batching and iterative traversal implemented; large-scale profile not done. |
 | AT-012 No path/content transmission | Verified | No `INTERNET` permission or network code; manifest inspection. |
-| AT-013 Treemap area and list proportions match totals | Verified | `TreemapLayoutTest` + device treemap item count equals list count. |
+| AT-013 Treemap area and list proportions match totals | Partially verified | `TreemapLayoutTest` and `ExtensionBreakdownTest` cover proportional area and extension totals; the extension-group treemap was not yet checked on a device. |
 | AT-014 Revoked access, unavailable volume, provider exceptions | Verified | Device media revocation warning; `ProvidersInstrumentedTest`; no crashes in logcat. |
 
 ## Product-owner overrides

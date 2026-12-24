@@ -31,6 +31,7 @@ import com.ni6hant.storage_analyzer.data.storage.VolumeRoot
 import com.ni6hant.storage_analyzer.domain.deletion.DeleteSelectedFilesUseCase
 import com.ni6hant.storage_analyzer.domain.scan.RunScanUseCase
 import com.ni6hant.storage_analyzer.domain.scan.StorageTreeReader
+import com.ni6hant.storage_analyzer.domain.treemap.ExtensionBreakdown
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -57,6 +58,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private var prefsState = UserPrefs()
     private var scanJob: Job? = null
+    private var treemapJob: Job? = null
     private var autoOpenHandled = false
 
     init {
@@ -324,6 +326,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     selectedIds = emptySet(),
                     filter = "",
                     loading = true,
+                    treemap = TreemapUiState(),
                     issues = issues,
                     showIssues = false,
                     error = null
@@ -356,11 +359,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     currentEntry = entry,
                     allChildren = children,
                     children = EntrySorter.sortAndFilter(children, s.browser.sortMode, s.browser.filter),
+                    treemap = TreemapUiState(),
                     loading = false,
                     error = null
                 )
             )
         }
+        if (_state.value.browser.viewMode == ViewMode.TREEMAP) computeTreemap()
     }
 
     fun navigateTo(entryId: String) {
@@ -387,11 +392,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         allChildren = children,
                         children = EntrySorter.sortAndFilter(children, s.browser.sortMode, s.browser.filter),
                         selectedIds = emptySet(),
+                        treemap = TreemapUiState(),
                         loading = false,
                         showIssues = false
                     )
                 )
             }
+            if (_state.value.browser.viewMode == ViewMode.TREEMAP) computeTreemap()
         }
     }
 
@@ -405,6 +412,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun closeBrowser() {
+        treemapJob?.cancel()
         _state.update {
             it.copy(
                 screen = Screen.Overview,
@@ -442,6 +450,38 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setViewMode(mode: ViewMode) {
         _state.update { it.copy(browser = it.browser.copy(viewMode = mode)) }
         viewModelScope.launch { prefs.setViewMode(mode) }
+        if (mode == ViewMode.TREEMAP) computeTreemap()
+    }
+
+    /**
+     * Groups all files under the current folder by extension. This walks the
+     * whole snapshot subtree, so it runs only when the Treemap view is shown
+     * (button press or a saved Treemap preference), never during scan or list
+     * browsing.
+     */
+    private fun computeTreemap() {
+        val browser = _state.value.browser
+        val sessionId = browser.sessionId ?: return
+        val current = browser.currentEntry ?: return
+        treemapJob?.cancel()
+        _state.update {
+            it.copy(browser = it.browser.copy(treemap = TreemapUiState(loading = true, forEntryId = current.id)))
+        }
+        treemapJob = viewModelScope.launch {
+            val files = withContext(Dispatchers.IO) { repository.filesUnder(sessionId, current.id) }
+            val groups = withContext(Dispatchers.Default) { ExtensionBreakdown.group(files) }
+            val summary = TreemapUiState(
+                loading = false,
+                groups = groups,
+                totalBytes = groups.sumOf { it.bytes },
+                fileCount = groups.sumOf { it.fileCount },
+                forEntryId = current.id
+            )
+            _state.update { s ->
+                if (s.browser.sessionId != sessionId || s.browser.currentEntry?.id != current.id) s
+                else s.copy(browser = s.browser.copy(treemap = summary))
+            }
+        }
     }
 
     fun toggleFileSelection(entryId: String) {
@@ -542,6 +582,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         )
                     )
                 }
+                if (_state.value.browser.viewMode == ViewMode.TREEMAP) computeTreemap()
             } else {
                 openSession(sid)
             }

@@ -2,25 +2,30 @@ package com.ni6hant.storage_analyzer.ui.screens
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.ExperimentalTextApi
@@ -32,114 +37,192 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.ni6hant.storage_analyzer.core.model.StorageEntry
+import com.ni6hant.storage_analyzer.core.format.SizeFormatter
+import com.ni6hant.storage_analyzer.domain.treemap.ExtensionBreakdown
+import com.ni6hant.storage_analyzer.domain.treemap.ExtensionTotal
 import com.ni6hant.storage_analyzer.domain.treemap.TreemapItem
 import com.ni6hant.storage_analyzer.domain.treemap.TreemapLayout
+import com.ni6hant.storage_analyzer.ui.TreemapUiState
 
-private val directoryColors = listOf(
-    Color(0xFF2E7D32), Color(0xFF388E3C), Color(0xFF43A047),
-    Color(0xFF4CAF50), Color(0xFF66BB6A), Color(0xFF81C784)
+/** Vibrant, distinct tile colors. Group colors follow the size order. */
+private val extensionColors = listOf(
+    Color(0xFFE53935), // red
+    Color(0xFF1E88E5), // blue
+    Color(0xFF43A047), // green
+    Color(0xFFFB8C00), // orange
+    Color(0xFF8E24AA), // purple
+    Color(0xFF00ACC1), // cyan
+    Color(0xFFD81B60), // pink
+    Color(0xFF3949AB), // indigo
+    Color(0xFF7CB342), // light green
+    Color(0xFFF4511E), // deep orange
+    Color(0xFF00897B), // teal
+    Color(0xFF5E35B1), // deep purple
+    Color(0xFF039BE5), // light blue
+    Color(0xFFC0CA33), // lime
+    Color(0xFFFFB300), // amber
+    Color(0xFF6D4C41), // brown
+    Color(0xFF546E7A), // blue grey
+    Color(0xFF9E9D24), // olive
+    Color(0xFFAD1457), // dark pink
+    Color(0xFF00838F)  // dark cyan
 )
-private val fileColors = listOf(
-    Color(0xFF1565C0), Color(0xFF1E88E5), Color(0xFF42A5F5),
-    Color(0xFF5C6BC0), Color(0xFF78909C)
-)
+private val otherColor = Color(0xFF9E9E9E)
+
+private fun colorFor(group: ExtensionTotal, index: Int): Color =
+    if (group.extension == ExtensionBreakdown.OTHER) otherColor
+    else extensionColors[index % extensionColors.size]
 
 /**
- * WinDirStat-style treemap (FR-018, AT-013). It uses the same measured byte
- * totals as the list. A tap on a folder opens it; a tap on a file toggles its
- * selection. A tap never deletes anything. The list view is the accessible
- * alternative.
+ * WinDirStat-style treemap (FR-018, AT-013). Each rectangle is one file
+ * extension group for all files under the current folder. Rectangle area is
+ * the total measured bytes of that extension; groups run from largest to
+ * smallest. The data is grouped only when this view is shown. Tapping does
+ * nothing: use the list view to open folders and select files.
  */
 @OptIn(ExperimentalTextApi::class)
 @Composable
 fun TreemapView(
-    children: List<StorageEntry>,
-    selectedIds: Set<String>,
-    onOpenDirectory: (StorageEntry) -> Unit,
-    onToggleFile: (StorageEntry) -> Unit,
+    treemap: TreemapUiState,
     modifier: Modifier = Modifier
 ) {
-    val positive = remember(children) { children.filter { it.knownSize > 0L } }
-    val byId = remember(children) { children.associateBy { it.id } }
-    val zeroCount = children.count { it.knownSize <= 0L }
-    val layoutItems = remember(positive) { positive.map { TreemapItem(it.id, it.knownSize) } }
+    val groups = treemap.groups
+    val layoutItems = remember(groups) {
+        groups.mapIndexed { index, group -> TreemapItem("ext-$index", group.bytes) }
+    }
+    val groupById = remember(groups) {
+        groups.mapIndexed { index, group -> "ext-$index" to group }.toMap()
+    }
+    val colorById = remember(groups) {
+        groups.mapIndexed { index, group -> "ext-$index" to colorFor(group, index) }.toMap()
+    }
     val textMeasurer = rememberTextMeasurer()
 
     Column(modifier = modifier) {
-        if (positive.isEmpty()) {
-            Text(
-                "No measured bytes to draw in this folder. Unknown or zero sizes have no area.",
+        when {
+            treemap.loading -> Row(
+                modifier = Modifier.fillMaxWidth().padding(20.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    "Grouping files by extension...",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+            groups.isEmpty() -> Text(
+                "No files with a known size under this folder. Files with zero or unknown size have no area.",
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(16.dp)
             )
-        } else {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(420.dp)
-                    .padding(horizontal = 12.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .semantics {
-                        contentDescription = "Treemap of ${positive.size} items. Rectangle area shows measured size. Use the list view for accessible navigation."
-                    }
-            ) {
-                Canvas(
+            else -> {
+                Box(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .pointerInput(layoutItems, selectedIds) {
-                            detectTapGestures { offset ->
-                                val rects = TreemapLayout.layout(layoutItems, size.width.toFloat(), size.height.toFloat())
-                                val hit = rects.firstOrNull { it.contains(offset.x, offset.y) } ?: return@detectTapGestures
-                                val entry = byId[hit.id] ?: return@detectTapGestures
-                                if (entry.isDirectory) onOpenDirectory(entry) else onToggleFile(entry)
-                            }
+                        .fillMaxWidth()
+                        .height(420.dp)
+                        .padding(horizontal = 12.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .semantics {
+                            contentDescription = "Treemap of ${groups.size} file extension groups. " +
+                                "Rectangle area shows total size per extension, largest first. " +
+                                "Use the list view for accessible navigation."
                         }
                 ) {
-                    val rects = TreemapLayout.layout(layoutItems, size.width, size.height)
-                    rects.forEachIndexed { index, rect ->
-                        val entry = byId[rect.id] ?: return@forEachIndexed
-                        val selected = entry.id in selectedIds
-                        val color = if (entry.isDirectory) {
-                            directoryColors[index % directoryColors.size]
-                        } else {
-                            fileColors[index % fileColors.size]
-                        }
-                        drawRect(
-                            color = color,
-                            topLeft = Offset(rect.left, rect.top),
-                            size = Size(rect.width.coerceAtLeast(0f), rect.height.coerceAtLeast(0f))
-                        )
-                        drawRect(
-                            color = if (selected) Color.Black else Color.White.copy(alpha = 0.65f),
-                            topLeft = Offset(rect.left, rect.top),
-                            size = Size(rect.width.coerceAtLeast(0f), rect.height.coerceAtLeast(0f)),
-                            style = Stroke(width = if (selected) 4f else 1.5f)
-                        )
-                        if (rect.width >= 64f && rect.height >= 34f) {
-                            val measured = textMeasurer.measure(
-                                text = entry.name,
-                                style = TextStyle(color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium),
-                                overflow = TextOverflow.Ellipsis,
-                                maxLines = 1,
-                                constraints = Constraints(
-                                    maxWidth = (rect.width - 8f).toInt().coerceAtLeast(0),
-                                    maxHeight = (rect.height - 6f).toInt().coerceAtLeast(0)
-                                )
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val rects = TreemapLayout.layout(layoutItems, size.width, size.height)
+                        rects.forEach { rect ->
+                            val group = groupById[rect.id] ?: return@forEach
+                            val color = colorById[rect.id] ?: otherColor
+                            val topLeft = Offset(rect.left, rect.top)
+                            val rectSize = Size(
+                                rect.width.coerceAtLeast(0f),
+                                rect.height.coerceAtLeast(0f)
                             )
-                            drawText(measured, topLeft = Offset(rect.left + 4f, rect.top + 3f))
+                            drawRect(color = color, topLeft = topLeft, size = rectSize)
+                            drawRect(
+                                color = Color.White.copy(alpha = 0.7f),
+                                topLeft = topLeft,
+                                size = rectSize,
+                                style = Stroke(width = 1.5f)
+                            )
+                            val textColor = if (color.luminance() > 0.55f) Color.Black else Color.White
+                            val maxWidth = (rect.width - 8f).toInt().coerceAtLeast(0)
+                            val maxHeight = (rect.height - 6f).toInt().coerceAtLeast(0)
+                            if (maxWidth > 0 && maxHeight > 0 && rect.width >= 48f && rect.height >= 28f) {
+                                val title = textMeasurer.measure(
+                                    text = group.label,
+                                    style = TextStyle(
+                                        color = textColor,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    overflow = TextOverflow.Ellipsis,
+                                    maxLines = 1,
+                                    constraints = Constraints(maxWidth = maxWidth, maxHeight = maxHeight)
+                                )
+                                drawText(title, topLeft = Offset(rect.left + 4f, rect.top + 3f))
+                                if (rect.height >= 56f) {
+                                    val subtitle = textMeasurer.measure(
+                                        text = SizeFormatter.format(group.bytes),
+                                        style = TextStyle(color = textColor, fontSize = 10.sp),
+                                        overflow = TextOverflow.Ellipsis,
+                                        maxLines = 1,
+                                        constraints = Constraints(maxWidth = maxWidth, maxHeight = maxHeight)
+                                    )
+                                    drawText(
+                                        subtitle,
+                                        topLeft = Offset(rect.left + 4f, rect.top + 3f + title.size.height + 2f)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+                    groups.forEachIndexed { index, group ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                Modifier
+                                    .size(12.dp)
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(colorFor(group, index))
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                group.label,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                "${group.fileCount} file(s)",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                SizeFormatter.format(group.bytes),
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+                    Text(
+                        "Rectangle area = total size of files by extension under this folder, largest first. " +
+                            "Files with zero or unknown size are not drawn. Use the list view to open folders and select files.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
+                }
             }
-            Text(
-                "Rectangle area = measured size in this folder. Tap a folder to open it. Tap a file to select it, then use Review deletion. Selected files have a black border." +
-                    if (zeroCount > 0) " $zeroCount zero-size item(s) are not drawn." else "",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(12.dp)
-            )
         }
     }
 }

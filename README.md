@@ -16,7 +16,7 @@ Read this block first. It answers the common questions without searching the cod
 - **Git:** local repository only, no remote configured, no push. Make local commits per meaningful change. `icon.png` at the repo root is the untracked source logo.
 - **Play Store materials:** the `PlayStore/` folder is gitignored and kept local. It holds store graphics, screenshots, listing text, privacy policy, generator script, and the Play Console answer notes (`PlayStore/play-console-notes.md`).
 - **Icons:** launcher icons in `app/src/main/res/mipmap-*/` are PNGs generated from `icon.png`; the adaptive foreground is `ic_launcher_foreground.png` on a white background (`@color/ic_launcher_background`). There is no vector foreground.
-- **Tests:** 39 JVM unit tests in 7 classes; 11 instrumentation tests in 3 classes (2 Compose UI, 6 Room repository, 3 provider boundary).
+- **Tests:** 46 JVM unit tests in 8 classes; 11 instrumentation tests in 3 classes (2 Compose UI, 6 Room repository, 3 provider boundary).
 - **Current behavior:** All files access is the only storage permission and the only UI path. See "Implemented behavior" below and ADR-012, ADR-013, ADR-014 in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Project objectives
@@ -141,7 +141,7 @@ Debug APK output: `app/build/outputs/apk/debug/app-debug.apk`. Release builds an
 - Settings screen with theme choices: Auto, Dark, White, and Black (AMOLED). The choice is saved in DataStore.
 - No Folder Access (SAF) or Indexed Media modes. The app is focused only on full storage analysis.
 - Ranked folder/file browser with breadcrumbs, file metadata, filtering, sorting, proportional bars and multi-select for files.
-- WinDirStat-style squarified treemap that uses the same measured byte totals as the list, with the list as the accessible alternative.
+- WinDirStat-style squarified treemap grouped by file extension: all files under the current folder are grouped by extension, largest total first, each extension with its own vibrant color, plus a color legend with size and file count. Folder names/sizes are not drawn in the treemap. The grouping runs in the background only when the Treemap view is shown; tapping does nothing (use the list to open folders and select files). Files with zero or unknown size are not drawn; more than 20 extensions merge the smallest into "Other".
 - Explicit delete selection, review dialog with count and total size, guarded filesystem deletion (the UI only reaches the filesystem path), honest per-item results and stale-result marking. SAF and MediaStore delete code remains in the data layer but is unused by the UI.
 - Scan issues dialog that shows the exact path of each folder that could not be read.
 - Room snapshots that survive restart; cancelled or failed scans never replace the last completed snapshot.
@@ -168,7 +168,7 @@ Debug APK output: `app/build/outputs/apk/debug/app-debug.apk`. Release builds an
 
 ### Verification status
 
-See [TRACEABILITY.md](TRACEABILITY.md) for requirement-by-requirement status and evidence, and [.agent/STATE.md](.agent/STATE.md) for the current checkpoint. 39 JVM unit tests pass. 11 device tests passed on a Xiaomi M2101K6P (Android 16). The R8 release APK was also checked on that device: first launch opened the All files access Settings page, after access the app auto-scanned 46.1 GB (1890 files, 94 folders, 2 issues) and opened the tree, the theme choice survived a force-stop, the saved tree reopened, the issues dialog showed exact paths, the Download folder opened, and logcat had no crash entries. SAF picker flow, MediaStore consent dialog, real deletion on device, removable volumes (SD card/USB) and Android 8-11 were not exercised in this environment.
+See [TRACEABILITY.md](TRACEABILITY.md) for requirement-by-requirement status and evidence, and [.agent/STATE.md](.agent/STATE.md) for the current checkpoint. 46 JVM unit tests pass. 11 device tests passed on a Xiaomi M2101K6P (Android 16). The R8 release APK was also checked on that device: first launch opened the All files access Settings page, after access the app auto-scanned 46.1 GB (1890 files, 94 folders, 2 issues) and opened the tree, the theme choice survived a force-stop, the saved tree reopened, the issues dialog showed exact paths, the Download folder opened, and logcat had no crash entries. SAF picker flow, MediaStore consent dialog, real deletion on device, removable volumes (SD card/USB) and Android 8-11 were not exercised in this environment.
 
 ## Source references
 

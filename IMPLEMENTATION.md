@@ -6,7 +6,7 @@ All milestones M0-M9 are implemented for the initial release. Current version: `
 
 > **Note for new readers:** the milestones below are the original plan, kept for history. The product owner changed the scope in ADR-012, ADR-013 and ADR-014 (`ARCHITECTURE.md`): the app now uses All files access only, opens the All files access Settings page on first launch, auto-scans and opens the tree, removes SAF/MediaStore from the UI and the media permissions from the manifest, targets API 36, and ships with R8 shrinking. Where a completion criterion below conflicts with those ADRs, the ADR is current.
 
-- **Build:** `./gradlew assembleDebug testDebugUnitTest` passes; 39 unit tests in 7 classes pass.
+- **Build:** `./gradlew assembleDebug testDebugUnitTest` passes; 46 unit tests in 8 classes pass.
 - **Device:** `./gradlew connectedDebugAndroidTest` passed on a Xiaomi M2101K6P (Android 16); 11 instrumentation/UI tests pass.
 - **Manual device check (debug):** All files access gate on first launch, auto-scan and auto-open tree (46.1 GB, 1890 files, 94 folders, 2 issues), theme switching (Black AMOLED showed a black background), issues dialog with paths, Download folder, last saved tree on restart; no crash.
 - **R8 release check (signed with debug key):** the 1.56 MB release APK ran the same flows on the test phone (theme persisted after force-stop, saved tree reopened, issues dialog paths, no crash entries).

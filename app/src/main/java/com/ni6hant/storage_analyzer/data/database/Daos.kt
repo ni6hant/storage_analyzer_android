@@ -7,6 +7,15 @@ import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
 
+/** Lightweight row used to walk one scan snapshot in memory. */
+data class EntryTreeRow(
+    val id: String,
+    val parentId: String?,
+    val kind: String,
+    val name: String,
+    val sizeBytes: Long?
+)
+
 @Dao
 interface ScanDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -47,6 +56,9 @@ interface ScanDao {
 
     @Query("SELECT * FROM storage_entry WHERE sessionId = :sessionId AND id = :id")
     suspend fun entry(sessionId: String, id: String): StorageEntryEntity?
+
+    @Query("SELECT id, parentId, kind, name, sizeBytes FROM storage_entry WHERE sessionId = :sessionId")
+    suspend fun sessionTreeRows(sessionId: String): List<EntryTreeRow>
 
     @Query("DELETE FROM storage_entry WHERE sessionId = :sessionId AND id = :id")
     suspend fun deleteEntry(sessionId: String, id: String)

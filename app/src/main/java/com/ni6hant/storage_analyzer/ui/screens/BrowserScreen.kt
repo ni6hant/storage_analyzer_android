@@ -255,12 +255,7 @@ fun BrowserScreen(state: UiState, vm: MainViewModel) {
                 else -> Column(
                     modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
                 ) {
-                    TreemapView(
-                        children = browser.children,
-                        selectedIds = browser.selectedIds,
-                        onOpenDirectory = { vm.navigateTo(it.id) },
-                        onToggleFile = { vm.toggleFileSelection(it.id) }
-                    )
+                    TreemapView(treemap = browser.treemap)
                 }
             }
         }

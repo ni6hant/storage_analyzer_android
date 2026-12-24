@@ -11,6 +11,7 @@ import com.ni6hant.storage_analyzer.core.model.ThemeMode
 import com.ni6hant.storage_analyzer.core.model.ViewMode
 import com.ni6hant.storage_analyzer.data.storage.DeviceStorageInfo
 import com.ni6hant.storage_analyzer.data.storage.VolumeRoot
+import com.ni6hant.storage_analyzer.domain.treemap.ExtensionTotal
 
 sealed interface Screen {
     data object Overview : Screen
@@ -36,6 +37,15 @@ data class ScanUiState(
     val lastStatusNote: String? = null
 )
 
+/** Extension groups for the treemap of the current folder subtree. */
+data class TreemapUiState(
+    val loading: Boolean = false,
+    val groups: List<ExtensionTotal> = emptyList(),
+    val totalBytes: Long = 0L,
+    val fileCount: Int = 0,
+    val forEntryId: String? = null
+)
+
 data class BrowserUiState(
     val sessionId: String? = null,
     val session: ScanSession? = null,
@@ -45,6 +55,7 @@ data class BrowserUiState(
     val children: List<StorageEntry> = emptyList(),
     val sortMode: SortMode = SortMode.SIZE_DESC,
     val viewMode: ViewMode = ViewMode.LIST,
+    val treemap: TreemapUiState = TreemapUiState(),
     val filter: String = "",
     val selectedIds: Set<String> = emptySet(),
     val loading: Boolean = true,
