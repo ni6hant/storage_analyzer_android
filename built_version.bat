@@ -120,6 +120,14 @@ if exist "%AAB%" (
     echo WARNING: no release AAB produced at %AAB%
 )
 
+set "MAPPING=%MODULE_DIR%\build\outputs\mapping\release\mapping.txt"
+if exist "%MAPPING%" (
+    copy /y "%MAPPING%" "%DIST%\%PROJECT_NAME%-%VERSION_NAME%-mapping.txt" >nul
+    echo   %DIST%\%PROJECT_NAME%-%VERSION_NAME%-mapping.txt - upload as deobfuscation file
+) else (
+    echo WARNING: no mapping.txt produced at %MAPPING%
+)
+
 echo.
 echo DONE - version %VERSION_NAME% ^(%VERSION_CODE%^).
 echo Increase the app's versionCode before the next Play Store upload.

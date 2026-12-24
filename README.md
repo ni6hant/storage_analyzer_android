@@ -136,6 +136,7 @@ Debug APK output: `app/build/outputs/apk/debug/app-debug.apk`. Release builds an
 - `compileSdk`/`targetSdk` 36, `minSdk` 26.
 - Room 2.7.1 with KSP 2.0.21-1.0.28; DataStore Preferences 1.1.7.
 - No Hilt (constructor injection is enough), no backend, no analytics, no network permission.
+- Release builds use R8 code shrinking and resource shrinking (`isMinifyEnabled = true`, `isShrinkResources = true`). The release APK is about 1.6 MB and the AAB is about 3.4 MB (down from 8.1 MB and 7.8 MB). `built_version.bat` also copies `mapping.txt` to `dist/` for Play deobfuscation.
 
 ### Permissions
 

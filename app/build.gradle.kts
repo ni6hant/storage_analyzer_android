@@ -20,7 +20,16 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+            // Bundle native debug symbols in the AAB so Play can symbolicate native crashes.
+            ndk {
+                debugSymbolLevel = "FULL"
+            }
         }
     }
 
