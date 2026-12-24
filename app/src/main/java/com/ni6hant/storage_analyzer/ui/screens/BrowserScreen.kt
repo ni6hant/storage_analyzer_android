@@ -67,6 +67,11 @@ fun BrowserScreen(state: UiState, vm: MainViewModel) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             TextButton(onClick = { vm.navigateUp() }) { Text("Back") }
+            TextButton(
+                onClick = { vm.navigateUpOneFolder() },
+                enabled = browser.ancestors.size > 1,
+                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+            ) { Text("Up") }
             Column(Modifier.weight(1f)) {
                 Text(
                     current?.name ?: session?.rootName ?: "Results",

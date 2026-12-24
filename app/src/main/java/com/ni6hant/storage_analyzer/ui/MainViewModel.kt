@@ -403,12 +403,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun navigateUp() {
+        if (!navigateUpOneFolder()) closeBrowser()
+    }
+
+    /** Moves one folder up in the tree. Returns false when already at the scan root. */
+    fun navigateUpOneFolder(): Boolean {
         val browser = _state.value.browser
-        if (browser.ancestors.size > 1) {
-            navigateTo(browser.ancestors[browser.ancestors.size - 2].id)
-        } else {
-            closeBrowser()
-        }
+        if (browser.ancestors.size <= 1) return false
+        navigateTo(browser.ancestors[browser.ancestors.size - 2].id)
+        return true
     }
 
     fun closeBrowser() {
