@@ -1,6 +1,7 @@
 package com.ni6hant.storage_analyzer.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -38,7 +40,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -51,6 +52,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -219,16 +221,9 @@ fun BrowserScreen(state: UiState, vm: MainViewModel) {
             }
         }
 
-        // Filter and view controls (FR-017, FR-018)
-        OutlinedTextField(
-            value = browser.filter,
-            onValueChange = { vm.setFilter(it) },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-            label = { Text("Filter by name") },
-            singleLine = true
-        )
+        // View, filter and sort controls (FR-017, FR-018)
         Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 0.dp),
+            modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 0.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             FilledTonalIconButton(
@@ -240,23 +235,24 @@ fun BrowserScreen(state: UiState, vm: MainViewModel) {
                     contentDescription = "Up one folder"
                 )
             }
-            Spacer(Modifier.width(8.dp))
-            Row(
-                modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                FilterChip(
-                    selected = browser.viewMode == ViewMode.LIST,
-                    onClick = { vm.setViewMode(ViewMode.LIST) },
-                    label = { Text("List") }
-                )
-                Spacer(Modifier.width(8.dp))
-                FilterChip(
-                    selected = browser.viewMode == ViewMode.TREEMAP,
-                    onClick = { vm.setViewMode(ViewMode.TREEMAP) },
-                    label = { Text("Treemap") }
-                )
-            }
+            Spacer(Modifier.width(4.dp))
+            FilterChip(
+                selected = browser.viewMode == ViewMode.LIST,
+                onClick = { vm.setViewMode(ViewMode.LIST) },
+                label = { Text("List") }
+            )
+            Spacer(Modifier.width(4.dp))
+            FilterChip(
+                selected = browser.viewMode == ViewMode.TREEMAP,
+                onClick = { vm.setViewMode(ViewMode.TREEMAP) },
+                label = { Text("Treemap") }
+            )
+            Spacer(Modifier.width(4.dp))
+            FilterField(
+                value = browser.filter,
+                onValueChange = { vm.setFilter(it) },
+                modifier = Modifier.weight(1f)
+            )
             SortMenu(browser, vm)
         }
         HorizontalDivider()
@@ -317,6 +313,40 @@ fun BrowserScreen(state: UiState, vm: MainViewModel) {
     }
 
     IssuesDialog(state, vm)
+}
+
+@Composable
+private fun FilterField(value: String, onValueChange: (String) -> Unit, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(8.dp)
+    Box(
+        modifier = modifier
+            .height(40.dp)
+            .clip(shape)
+            .border(1.dp, MaterialTheme.colorScheme.outline, shape)
+            .padding(horizontal = 8.dp),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            singleLine = true,
+            textStyle = MaterialTheme.typography.bodySmall.copy(color = MaterialTheme.colorScheme.onSurface),
+            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+            modifier = Modifier.fillMaxWidth(),
+            decorationBox = { inner ->
+                if (value.isEmpty()) {
+                    Text(
+                        "Filter by name",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                inner()
+            }
+        )
+    }
 }
 
 @Composable
