@@ -218,6 +218,12 @@ fun BrowserScreen(state: UiState, vm: MainViewModel) {
             modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 0.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            FilterChip(
+                selected = browser.viewMode == ViewMode.LIST,
+                onClick = { vm.setViewMode(ViewMode.LIST) },
+                label = { Text("List") }
+            )
+            Spacer(Modifier.width(4.dp))
             FilledTonalIconButton(
                 onClick = { vm.navigateUpOneFolder() },
                 enabled = browser.ancestors.size > 1
@@ -227,12 +233,6 @@ fun BrowserScreen(state: UiState, vm: MainViewModel) {
                     contentDescription = "Up one folder"
                 )
             }
-            Spacer(Modifier.width(4.dp))
-            FilterChip(
-                selected = browser.viewMode == ViewMode.LIST,
-                onClick = { vm.setViewMode(ViewMode.LIST) },
-                label = { Text("List") }
-            )
             Spacer(Modifier.width(4.dp))
             FilterChip(
                 selected = browser.viewMode == ViewMode.TREEMAP,
