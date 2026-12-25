@@ -202,7 +202,7 @@ fun BrowserScreen(state: UiState, vm: MainViewModel) {
             ) {
                 val lowerBound = if (current.isIncomplete) " (lower bound)" else ""
                 Text(
-                    "${SizeFormatter.format(current.sizeBytes)}$lowerBound • ${current.fileCount} files, ${current.dirCount} folders",
+                    "${SizeFormatter.format(current.sizeBytes)}$lowerBound • ${current.dirCount} folders, ${current.fileCount} files",
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium
                 )
@@ -304,7 +304,7 @@ fun BrowserScreen(state: UiState, vm: MainViewModel) {
                     val selectedFolders = selected.count { it.isDirectory }
                     Column(Modifier.weight(1f)) {
                         Text(
-                            if (selectedFolders > 0) "$selectedFiles file(s), $selectedFolders folder(s) selected"
+                            if (selectedFolders > 0) "$selectedFolders folder(s), $selectedFiles file(s) selected"
                             else "${selected.size} file(s) selected",
                             style = MaterialTheme.typography.titleSmall
                         )
@@ -487,7 +487,7 @@ private fun EntryRow(
                 )
                 val details = if (entry.isDirectory) {
                     buildString {
-                        append("${entry.itemCount} items (${entry.fileCount} files, ${entry.dirCount} folders)")
+                        append("${entry.dirCount} folders, ${entry.fileCount} files")
                         if (entry.isIncomplete) append(" • Partial")
                     }
                 } else {

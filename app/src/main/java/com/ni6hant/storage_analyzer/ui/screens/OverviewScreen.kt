@@ -166,7 +166,7 @@ private fun LastScanCard(session: ScanSession, accessOk: Boolean, vm: MainViewMo
             Text(SizeFormatter.formatTimestamp(session.completedAt), style = MaterialTheme.typography.bodySmall)
             Text(session.scopeDescription, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(
-                "Measured: ${SizeFormatter.format(session.totalBytes)} in ${session.fileCount} files and ${session.dirCount} folders",
+                "Measured: ${SizeFormatter.format(session.totalBytes)} in ${session.dirCount} folders and ${session.fileCount} files",
                 style = MaterialTheme.typography.bodyMedium
             )
             Text(

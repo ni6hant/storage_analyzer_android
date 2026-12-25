@@ -669,8 +669,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val files = review.accepted.count { !it.isDirectory }
         val folders = review.accepted.count { it.isDirectory }
         val parts = buildList {
-            if (files > 0) add("$files file(s)")
             if (folders > 0) add("$folders folder(s)")
+            if (files > 0) add("$files file(s)")
             if (isEmpty()) add("${review.accepted.size} item(s)")
         }
         val base = "${parts.joinToString(", ")}, ${SizeFormatter.format(known)} total"
