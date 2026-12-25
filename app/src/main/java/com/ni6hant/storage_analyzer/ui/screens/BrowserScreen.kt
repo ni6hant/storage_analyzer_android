@@ -26,6 +26,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -104,9 +106,19 @@ fun BrowserScreen(state: UiState, vm: MainViewModel) {
                 }
             }
             if (session != null && session.issueCount > 0) {
-                TextButton(onClick = { vm.setIssuesDialogVisible(true) }) { Text("Issues (${session.issueCount})") }
+                IconButton(onClick = { vm.setIssuesDialogVisible(true) }) {
+                    Icon(
+                        imageVector = Icons.Default.Warning,
+                        contentDescription = "Issues (${session.issueCount})"
+                    )
+                }
             }
-            TextButton(onClick = { vm.openSettings() }) { Text("Settings") }
+            IconButton(onClick = { vm.openSettings() }) {
+                Icon(
+                    imageVector = Icons.Default.Settings,
+                    contentDescription = "Settings"
+                )
+            }
         }
 
         // Storage volume options at the top: Internal Storage, SD Card, USB, and other volumes.
