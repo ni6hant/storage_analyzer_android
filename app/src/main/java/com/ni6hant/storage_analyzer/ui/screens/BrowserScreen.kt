@@ -78,15 +78,6 @@ fun BrowserScreen(state: UiState, vm: MainViewModel) {
                     contentDescription = "Back"
                 )
             }
-            IconButton(
-                onClick = { vm.navigateUpOneFolder() },
-                enabled = browser.ancestors.size > 1
-            ) {
-                Icon(
-                    imageVector = Icons.Default.KeyboardArrowUp,
-                    contentDescription = "Up one folder"
-                )
-            }
             Column(Modifier.weight(1f)) {
                 Text(
                     current?.name ?: session?.rootName ?: "Results",
@@ -228,20 +219,34 @@ fun BrowserScreen(state: UiState, vm: MainViewModel) {
             singleLine = true
         )
         Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+            modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            FilterChip(
-                selected = browser.viewMode == ViewMode.LIST,
-                onClick = { vm.setViewMode(ViewMode.LIST) },
-                label = { Text("List") }
-            )
-            Spacer(Modifier.width(8.dp))
-            FilterChip(
-                selected = browser.viewMode == ViewMode.TREEMAP,
-                onClick = { vm.setViewMode(ViewMode.TREEMAP) },
-                label = { Text("Treemap") }
-            )
+            IconButton(
+                onClick = { vm.navigateUpOneFolder() },
+                enabled = browser.ancestors.size > 1
+            ) {
+                Icon(
+                    imageVector = Icons.Default.KeyboardArrowUp,
+                    contentDescription = "Up one folder"
+                )
+            }
+            Row(
+                modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FilterChip(
+                    selected = browser.viewMode == ViewMode.LIST,
+                    onClick = { vm.setViewMode(ViewMode.LIST) },
+                    label = { Text("List") }
+                )
+                Spacer(Modifier.width(8.dp))
+                FilterChip(
+                    selected = browser.viewMode == ViewMode.TREEMAP,
+                    onClick = { vm.setViewMode(ViewMode.TREEMAP) },
+                    label = { Text("Treemap") }
+                )
+            }
         }
         Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
