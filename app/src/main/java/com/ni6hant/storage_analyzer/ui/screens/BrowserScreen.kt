@@ -227,7 +227,7 @@ fun BrowserScreen(state: UiState, vm: MainViewModel) {
             singleLine = true
         )
         Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp),
+            modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 0.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(
