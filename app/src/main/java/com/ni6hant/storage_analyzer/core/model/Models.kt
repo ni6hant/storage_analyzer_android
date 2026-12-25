@@ -96,7 +96,7 @@ data class ChildListing(
     val accessLost: Boolean = false
 )
 
-/** Exact identity of one file selected for deletion. */
+/** Exact identity of one file or folder selected for deletion. */
 data class DeletionTarget(
     val sessionId: String,
     val entryId: String,
@@ -104,7 +104,8 @@ data class DeletionTarget(
     val handle: String,
     val sizeBytes: Long?,
     val sourceType: SourceType,
-    val locationKey: String
+    val locationKey: String,
+    val isDirectory: Boolean = false
 )
 
 enum class DeleteStatus { DELETED, DENIED, FAILED, UNSUPPORTED, SKIPPED }

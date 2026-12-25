@@ -114,6 +114,22 @@ class DeleteSelectedFilesUseCaseTest {
     }
 
     @Test
+    fun folderTargetIsPreparedAndPassedToPortWithDirectoryFlag() = runTest {
+        val port = FakePort()
+        val useCase = DeleteSelectedFilesUseCase(port)
+        val folder = target("dir", source = SourceType.ALL_FILES).copy(
+            name = "TestFolder",
+            isDirectory = true
+        )
+        val plan = useCase.prepare(listOf(folder))
+        assertEquals(1, plan.accepted.size)
+        assertTrue(plan.accepted.single().isDirectory)
+        val outcomes = useCase.execute(plan.accepted)
+        assertEquals(DeleteStatus.DELETED, outcomes.single().status)
+        assertTrue(port.deleteCalls.single().single().isDirectory)
+    }
+
+    @Test
     fun executeWithEmptyAcceptedDoesNothing() = runTest {
         val port = FakePort()
         val useCase = DeleteSelectedFilesUseCase(port)

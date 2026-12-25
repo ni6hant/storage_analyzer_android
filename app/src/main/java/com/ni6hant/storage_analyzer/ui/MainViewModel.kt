@@ -10,7 +10,6 @@ import com.ni6hant.storage_analyzer.core.model.DeleteStatus
 import com.ni6hant.storage_analyzer.core.model.DeletionOutcome
 import com.ni6hant.storage_analyzer.core.model.DeletionSummary
 import com.ni6hant.storage_analyzer.core.model.DeletionTarget
-import com.ni6hant.storage_analyzer.core.model.EntryKind
 import com.ni6hant.storage_analyzer.core.model.ScanOutcome
 import com.ni6hant.storage_analyzer.core.model.ScanScope
 import com.ni6hant.storage_analyzer.core.model.ScanSession
@@ -374,7 +373,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val sessionId = browser.sessionId ?: return@launch
             val entry = withContext(Dispatchers.IO) { repository.entry(sessionId, entryId) } ?: return@launch
             if (!entry.isDirectory) {
-                toggleFileSelection(entryId)
+                toggleSelection(entryId)
                 return@launch
             }
             val pathIndex = browser.ancestors.indexOfFirst { it.id == entryId }
@@ -487,14 +486,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun toggleFileSelection(entryId: String) {
+    /** Adds or removes one file or folder from the multi-select set. */
+    fun toggleSelection(entryId: String) {
         val browser = _state.value.browser
-        val entry = browser.allChildren.firstOrNull { it.id == entryId } ?: return
-        if (entry.kind != EntryKind.FILE) return
+        if (browser.allChildren.none { it.id == entryId }) return
         _state.update { s ->
             val selected = s.browser.selectedIds
             val next = if (entryId in selected) selected - entryId else selected + entryId
             s.copy(browser = s.browser.copy(selectedIds = next))
+        }
+    }
+
+    /** Long press on a row: starts multi-select with that item selected, or adds it. */
+    fun selectForMultiSelect(entryId: String) {
+        val browser = _state.value.browser
+        if (browser.allChildren.none { it.id == entryId }) return
+        _state.update { s ->
+            s.copy(browser = s.browser.copy(selectedIds = s.browser.selectedIds + entryId))
         }
     }
 
@@ -511,9 +519,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun reviewDeletion() {
         val browser = _state.value.browser
         val session = browser.session ?: return
-        val selected = browser.allChildren.filter { it.id in browser.selectedIds && it.kind == EntryKind.FILE }
+        val selected = browser.allChildren.filter { it.id in browser.selectedIds }
         if (selected.isEmpty()) {
-            postMessage("Select at least one file.")
+            postMessage("Select at least one item.")
             return
         }
         val targets = selected.map { entry ->
@@ -524,7 +532,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 handle = entry.handle,
                 sizeBytes = entry.sizeBytes,
                 sourceType = session.sourceType,
-                locationKey = session.locationKey
+                locationKey = session.locationKey,
+                isDirectory = entry.isDirectory
             )
         }
         viewModelScope.launch {
@@ -647,7 +656,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun deleteSummaryForReview(review: DeletionReview): String {
         val known = review.accepted.sumOf { it.sizeBytes ?: 0L }
         val unknown = review.accepted.count { it.sizeBytes == null }
-        val base = "${review.accepted.size} file(s), ${SizeFormatter.format(known)} total"
-        return if (unknown > 0) "$base (plus $unknown file(s) of unknown size)" else base
+        val files = review.accepted.count { !it.isDirectory }
+        val folders = review.accepted.count { it.isDirectory }
+        val parts = buildList {
+            if (files > 0) add("$files file(s)")
+            if (folders > 0) add("$folders folder(s)")
+            if (isEmpty()) add("${review.accepted.size} item(s)")
+        }
+        val base = "${parts.joinToString(", ")}, ${SizeFormatter.format(known)} total"
+        return if (unknown > 0) "$base (plus $unknown item(s) of unknown size)" else base
     }
 }

@@ -11,10 +11,13 @@ enum class HandleValidation { VALID, MISSING, NOT_A_FILE, UNSUPPORTED }
 interface DeletionPort {
     fun capability(target: DeletionTarget): AccessCapability
 
-    /** Confirms that the opaque handle still points to a file with the selected identity. */
+    /** Confirms that the opaque handle still points to an item with the selected identity. */
     suspend fun validate(target: DeletionTarget): HandleValidation
 
-    /** Deletes exactly these files. Never recursively deletes a directory. */
+    /**
+     * Deletes exactly these targets. A directory target is deleted with all of
+     * its contents, and only where the provider supports folder deletion.
+     */
     suspend fun delete(targets: List<DeletionTarget>): List<DeletionOutcome>
 }
 
@@ -48,7 +51,7 @@ class DeleteSelectedFilesUseCase(private val port: DeletionPort) {
                 HandleValidation.MISSING ->
                     rejected += DeletionOutcome(target, DeleteStatus.FAILED, "The item no longer exists.")
                 HandleValidation.NOT_A_FILE ->
-                    rejected += DeletionOutcome(target, DeleteStatus.SKIPPED, "Only files can be deleted. Folders are not deleted.")
+                    rejected += DeletionOutcome(target, DeleteStatus.SKIPPED, "The item changed since the scan. Rescan first.")
                 HandleValidation.UNSUPPORTED ->
                     rejected += DeletionOutcome(target, DeleteStatus.UNSUPPORTED, "This item cannot be deleted with the current access.")
             }

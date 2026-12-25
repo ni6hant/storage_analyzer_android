@@ -21,7 +21,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
+import java.nio.file.FileVisitResult
 import java.nio.file.Files
+import java.nio.file.SimpleFileVisitor
 
 data class VolumeRoot(
     val name: String,
@@ -194,7 +196,7 @@ class FileSystemStorage(
     }
 
     companion object {
-        fun validation(rootPath: String, handle: String, expectedName: String): HandleValidation {
+        fun validation(rootPath: String, handle: String, expectedName: String, isDirectory: Boolean = false): HandleValidation {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || !Environment.isExternalStorageManager()) {
                 return HandleValidation.UNSUPPORTED
             }
@@ -202,11 +204,66 @@ class FileSystemStorage(
             val target = File(handle)
             val canonical = runCatching { target.canonicalFile }.getOrNull() ?: return HandleValidation.MISSING
             if (!isInside(root, canonical)) return HandleValidation.UNSUPPORTED
+            if (canonical == root) return HandleValidation.UNSUPPORTED
             if (target.name != expectedName) return HandleValidation.MISSING
             if (!target.exists()) return HandleValidation.MISSING
+            if (isSymlink(target)) return HandleValidation.UNSUPPORTED
+            if (isDirectory) {
+                return if (target.isDirectory) HandleValidation.VALID else HandleValidation.MISSING
+            }
             if (target.isDirectory) return HandleValidation.NOT_A_FILE
-            if (!target.isFile || isSymlink(target)) return HandleValidation.UNSUPPORTED
+            if (!target.isFile) return HandleValidation.UNSUPPORTED
             return HandleValidation.VALID
+        }
+
+        /** Deletes a folder and all of its contents. Symbolic links are removed as links, never followed. */
+        fun deleteDirectory(rootPath: String, handle: String, expectedName: String, target: DeletionTarget): DeletionOutcome {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || !Environment.isExternalStorageManager()) {
+                return DeletionOutcome(target, DeleteStatus.DENIED, "All files access is not granted.")
+            }
+            val root = runCatching { File(rootPath).canonicalFile }.getOrNull()
+                ?: return DeletionOutcome(target, DeleteStatus.FAILED, "Scan location is invalid.")
+            val dir = File(handle)
+            val canonical = runCatching { dir.canonicalFile }.getOrNull()
+                ?: return DeletionOutcome(target, DeleteStatus.FAILED, "Folder path is invalid.")
+            if (!isInside(root, canonical) || canonical == root) {
+                return DeletionOutcome(target, DeleteStatus.FAILED, "Folder is outside the scanned location.")
+            }
+            if (dir.name != expectedName) {
+                return DeletionOutcome(target, DeleteStatus.FAILED, "The folder changed since the scan. Rescan first.")
+            }
+            if (isSymlink(dir)) {
+                return DeletionOutcome(target, DeleteStatus.FAILED, "Symbolic links are not deleted.")
+            }
+            if (!dir.exists()) {
+                return DeletionOutcome(target, DeleteStatus.FAILED, "The folder no longer exists.")
+            }
+            if (!dir.isDirectory) {
+                return DeletionOutcome(target, DeleteStatus.FAILED, "The folder changed since the scan. Rescan first.")
+            }
+            return try {
+                Files.walkFileTree(canonical.toPath(), object : SimpleFileVisitor<java.nio.file.Path>() {
+                    override fun visitFile(file: java.nio.file.Path, attrs: java.nio.file.attribute.BasicFileAttributes): FileVisitResult {
+                        Files.delete(file)
+                        return FileVisitResult.CONTINUE
+                    }
+
+                    override fun postVisitDirectory(directory: java.nio.file.Path, exc: IOException?): FileVisitResult {
+                        if (exc != null) throw exc
+                        Files.delete(directory)
+                        return FileVisitResult.CONTINUE
+                    }
+                })
+                if (dir.exists()) {
+                    DeletionOutcome(target, DeleteStatus.FAILED, "The folder could not be fully deleted.")
+                } else {
+                    DeletionOutcome(target, DeleteStatus.DELETED, "Deleted folder and its contents.")
+                }
+            } catch (_: SecurityException) {
+                DeletionOutcome(target, DeleteStatus.DENIED, "The system denied deletion.")
+            } catch (_: Exception) {
+                DeletionOutcome(target, DeleteStatus.FAILED, "The folder could not be fully deleted.")
+            }
         }
 
         fun deleteFile(rootPath: String, handle: String, expectedName: String, target: DeletionTarget): DeletionOutcome {

@@ -108,9 +108,10 @@ class StorageRepository(private val db: AppDatabase) : ScanSink {
     suspend fun issueCount(sessionId: String): Int = scanDao.issueCount(sessionId)
 
     /**
-     * Removes deleted files from the snapshot, adjusts ancestor totals and the
-     * session total, and marks the session stale so the user is invited to rescan
-     * (FR-014). Folders are never removed here.
+     * Removes deleted files and folders from the snapshot, adjusts ancestor
+     * totals and the session total, and marks the session stale so the user is
+     * invited to rescan (FR-014). A deleted folder removes its whole subtree.
+     * The scan root is never removed here.
      */
     suspend fun markEntriesDeleted(sessionId: String, entryIds: Collection<String>): Set<String> =
         db.withTransaction {
@@ -118,27 +119,51 @@ class StorageRepository(private val db: AppDatabase) : ScanSink {
             val deleted = mutableSetOf<String>()
             var removedBytes = 0L
             var removedFiles = 0L
+            var removedDirs = 0L
+
+            var treeRows: List<EntryTreeRow>? = null
             for (entryId in entryIds) {
                 val node = scanDao.entry(sessionId, entryId) ?: continue
-                if (node.kind != EntryKind.FILE.name) continue
-                scanDao.deleteEntry(sessionId, entryId)
-                deleted += entryId
-                val nodeBytes = node.sizeBytes
-                if (nodeBytes != null) removedBytes += nodeBytes
-                removedFiles += 1
-                var parentId = node.parentId
-                while (parentId != null) {
-                    val parent = scanDao.entry(sessionId, parentId) ?: break
-                    val updated = parent.copy(
-                        sizeBytes = if (nodeBytes != null) {
-                            maxOf(0L, (parent.sizeBytes ?: 0L) - nodeBytes)
-                        } else {
-                            parent.sizeBytes
-                        },
-                        fileCount = maxOf(0L, parent.fileCount - 1)
-                    )
-                    scanDao.updateEntry(updated)
-                    parentId = parent.parentId
+                if (node.parentId == null) continue
+                when (node.kind) {
+                    EntryKind.FILE.name -> {
+                        scanDao.deleteEntry(sessionId, entryId)
+                        deleted += entryId
+                        val nodeBytes = node.sizeBytes
+                        if (nodeBytes != null) removedBytes += nodeBytes
+                        removedFiles += 1
+                        adjustAncestors(sessionId, node.parentId, nodeBytes, 1, 0)
+                    }
+                    EntryKind.DIRECTORY.name -> {
+                        val rows = treeRows ?: scanDao.sessionTreeRows(sessionId).also { treeRows = it }
+                        val childrenByParent = rows.groupBy { it.parentId }
+                        val stack = ArrayDeque<String>()
+                        val subtree = ArrayList<EntryTreeRow>()
+                        stack.addLast(node.id)
+                        while (stack.isNotEmpty()) {
+                            val id = stack.removeLast()
+                            val row = rows.firstOrNull { it.id == id } ?: continue
+                            subtree += row
+                            childrenByParent[id]?.forEach { stack.addLast(it.id) }
+                        }
+                        var bytes = 0L
+                        var files = 0L
+                        var dirs = 0L
+                        for (row in subtree) {
+                            if (row.kind == EntryKind.FILE.name) {
+                                files += 1
+                                row.sizeBytes?.let { bytes += it }
+                            } else {
+                                dirs += 1
+                            }
+                            scanDao.deleteEntry(sessionId, row.id)
+                        }
+                        deleted += entryId
+                        removedBytes += bytes
+                        removedFiles += files
+                        removedDirs += dirs
+                        adjustAncestors(sessionId, node.parentId, bytes, files, dirs)
+                    }
                 }
             }
             if (deleted.isNotEmpty()) {
@@ -146,12 +171,37 @@ class StorageRepository(private val db: AppDatabase) : ScanSink {
                     session.copy(
                         totalBytes = maxOf(0L, session.totalBytes - removedBytes),
                         fileCount = maxOf(0L, session.fileCount - removedFiles),
+                        dirCount = maxOf(0L, session.dirCount - removedDirs),
                         stale = true
                     )
                 )
             }
             deleted
         }
+
+    private suspend fun adjustAncestors(
+        sessionId: String,
+        startParentId: String?,
+        nodeBytes: Long?,
+        files: Long,
+        dirs: Long
+    ) {
+        var parentId = startParentId
+        while (parentId != null) {
+            val parent = scanDao.entry(sessionId, parentId) ?: break
+            val updated = parent.copy(
+                sizeBytes = if (nodeBytes != null) {
+                    maxOf(0L, (parent.sizeBytes ?: 0L) - nodeBytes)
+                } else {
+                    parent.sizeBytes
+                },
+                fileCount = maxOf(0L, parent.fileCount - files),
+                dirCount = maxOf(0L, parent.dirCount - dirs)
+            )
+            scanDao.updateEntry(updated)
+            parentId = parent.parentId
+        }
+    }
 
     suspend fun trees(): List<GrantedTree> = treeDao.all().map {
         GrantedTree(uri = it.uri, displayName = it.displayName, addedAt = it.addedAt, lastScannedAt = it.lastScannedAt)

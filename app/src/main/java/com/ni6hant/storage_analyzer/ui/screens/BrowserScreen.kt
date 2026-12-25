@@ -1,7 +1,8 @@
 package com.ni6hant.storage_analyzer.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -288,8 +289,14 @@ fun BrowserScreen(state: UiState, vm: MainViewModel) {
                     modifier = Modifier.fillMaxWidth().padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    val selectedFiles = selected.count { !it.isDirectory }
+                    val selectedFolders = selected.count { it.isDirectory }
                     Column(Modifier.weight(1f)) {
-                        Text("${selected.size} file(s) selected", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            if (selectedFolders > 0) "$selectedFiles file(s), $selectedFolders folder(s) selected"
+                            else "${selected.size} file(s) selected",
+                            style = MaterialTheme.typography.titleSmall
+                        )
                         Text(
                             "${SizeFormatter.format(known)} known size" + if (unknown > 0) " + $unknown of unknown size" else "",
                             style = MaterialTheme.typography.bodySmall
@@ -325,25 +332,36 @@ private fun ChildrenList(browser: BrowserUiState, vm: MainViewModel) {
                 entry = entry,
                 parentBytes = parentBytes,
                 isSelected = entry.id in browser.selectedIds,
+                selectionMode = browser.selectedIds.isNotEmpty(),
                 onOpen = { vm.navigateTo(entry.id) },
-                onToggle = { vm.toggleFileSelection(entry.id) }
+                onToggle = { vm.toggleSelection(entry.id) },
+                onLongPress = { vm.selectForMultiSelect(entry.id) }
             )
             HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
         }
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun EntryRow(
     entry: StorageEntry,
     parentBytes: Long?,
     isSelected: Boolean,
+    selectionMode: Boolean,
     onOpen: () -> Unit,
-    onToggle: () -> Unit
+    onToggle: () -> Unit,
+    onLongPress: () -> Unit
 ) {
     val proportion = SizeFormatter.proportion(entry.sizeBytes, parentBytes)
-    val clickAction = if (entry.isDirectory) onOpen else onToggle
+    val clickAction = when {
+        selectionMode -> onToggle
+        entry.isDirectory -> onOpen
+        else -> onToggle
+    }
     val actionLabel = when {
+        selectionMode && isSelected -> "Unselect item"
+        selectionMode -> "Select item"
         entry.isDirectory -> "Open folder"
         isSelected -> "Unselect file"
         else -> "Select file"
@@ -353,18 +371,22 @@ private fun EntryRow(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClickLabel = actionLabel, role = Role.Button, onClick = clickAction)
+            .combinedClickable(
+                onClickLabel = actionLabel,
+                role = Role.Button,
+                onClick = clickAction,
+                onLongClickLabel = "Select for deletion",
+                onLongClick = onLongPress
+            )
             .semantics(mergeDescendants = false) {
-                if (!entry.isDirectory) {
-                    this.selected = isSelected
-                    stateDescription = if (isSelected) "Selected for deletion" else "Not selected"
-                }
+                this.selected = isSelected
+                stateDescription = if (isSelected) "Selected for deletion" else "Not selected"
             }
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (entry.isDirectory) {
+            if (entry.isDirectory && !selectionMode) {
                 Text(
                     "DIR",
                     style = MaterialTheme.typography.labelSmall,
@@ -378,7 +400,7 @@ private fun EntryRow(
                     modifier = Modifier.semantics { contentDescription = "Select ${entry.name} for deletion" }
                 )
             }
-            Column(Modifier.weight(1f).padding(start = if (entry.isDirectory) 0.dp else 4.dp)) {
+            Column(Modifier.weight(1f).padding(start = if (entry.isDirectory && !selectionMode) 0.dp else 4.dp)) {
                 Text(
                     entry.name,
                     style = MaterialTheme.typography.bodyLarge,

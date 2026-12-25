@@ -38,6 +38,9 @@ class AndroidDeletionPort(
     }
 
     override suspend fun validate(target: DeletionTarget): HandleValidation = withContext(Dispatchers.IO) {
+        if (target.isDirectory && target.sourceType != SourceType.ALL_FILES) {
+            return@withContext HandleValidation.UNSUPPORTED
+        }
         when (target.sourceType) {
             SourceType.SAF -> {
                 val treeUri = runCatching { Uri.parse(target.locationKey) }.getOrNull()
@@ -45,7 +48,7 @@ class AndroidDeletionPort(
                 SafStorage(context, treeUri).validateFile(target.handle, target.name)
             }
             SourceType.MEDIA_STORE -> MediaStoreStorage(context).validateFile(target.handle, target.name)
-            SourceType.ALL_FILES -> FileSystemStorage.validation(target.locationKey, target.handle, target.name)
+            SourceType.ALL_FILES -> FileSystemStorage.validation(target.locationKey, target.handle, target.name, target.isDirectory)
         }
     }
 
@@ -60,15 +63,26 @@ class AndroidDeletionPort(
                 when (target.sourceType) {
                     SourceType.SAF -> {
                         val treeUri = runCatching { Uri.parse(target.locationKey) }.getOrNull()
-                        if (treeUri == null) {
+                        if (target.isDirectory) {
+                            DeletionOutcome(target, DeleteStatus.UNSUPPORTED, "Folders can be deleted only on All files access storage.")
+                        } else if (treeUri == null) {
                             DeletionOutcome(target, DeleteStatus.FAILED, "The saved folder grant is invalid.")
                         } else {
                             SafStorage(context, treeUri).deleteFile(target)
                         }
                     }
-                    SourceType.MEDIA_STORE -> MediaStoreStorage(context).deleteFile(target)
+                    SourceType.MEDIA_STORE ->
+                        if (target.isDirectory) {
+                            DeletionOutcome(target, DeleteStatus.UNSUPPORTED, "Folders can be deleted only on All files access storage.")
+                        } else {
+                            MediaStoreStorage(context).deleteFile(target)
+                        }
                     SourceType.ALL_FILES ->
-                        FileSystemStorage.deleteFile(target.locationKey, target.handle, target.name, target)
+                        if (target.isDirectory) {
+                            FileSystemStorage.deleteDirectory(target.locationKey, target.handle, target.name, target)
+                        } else {
+                            FileSystemStorage.deleteFile(target.locationKey, target.handle, target.name, target)
+                        }
                 }
             }
         }

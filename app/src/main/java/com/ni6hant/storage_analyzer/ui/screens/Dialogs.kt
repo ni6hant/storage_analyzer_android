@@ -75,7 +75,7 @@ fun DeleteReviewDialog(state: UiState, vm: MainViewModel) {
     val accepted = review.accepted
     AlertDialog(
         onDismissRequest = { if (!state.delete.deleting) vm.closeDeletionReview() },
-        title = { Text(if (accepted.isEmpty()) "Nothing can be deleted" else "Delete selected files?") },
+        title = { Text(if (accepted.isEmpty()) "Nothing can be deleted" else "Delete selected items?") },
         text = {
             Column(
                 modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
@@ -83,14 +83,18 @@ fun DeleteReviewDialog(state: UiState, vm: MainViewModel) {
             ) {
                 if (accepted.isNotEmpty()) {
                     Text(
-                        "Only these selected files will be deleted. Folders are not deleted. Deletion cannot be undone by this app.",
+                        "Only these selected items will be deleted. A deleted folder includes all files and folders inside it. Deletion cannot be undone by this app.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(Modifier.height(4.dp))
                     accepted.forEach { target ->
                         Row {
-                            Text(target.name, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                            Text(
+                                if (target.isDirectory) "${target.name} (folder, with contents)" else target.name,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.weight(1f)
+                            )
                             Text(
                                 if (target.sizeBytes == null) "Unknown" else SizeFormatter.format(target.sizeBytes),
                                 style = MaterialTheme.typography.bodySmall
@@ -123,7 +127,7 @@ fun DeleteReviewDialog(state: UiState, vm: MainViewModel) {
                     onClick = { vm.confirmDeletion() },
                     enabled = !state.delete.deleting
                 ) {
-                    Text("Delete ${accepted.size} file(s)")
+                    Text("Delete ${accepted.size} item(s)")
                 }
             }
         },
@@ -149,7 +153,7 @@ fun DeletionResultDialog(state: UiState, vm: MainViewModel) {
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
-                    "Deleted ${deleted.size} of ${summary.outcomes.size} file(s) (${SizeFormatter.format(summary.deletedBytes)}).",
+                    "Deleted ${deleted.size} of ${summary.outcomes.size} item(s) (${SizeFormatter.format(summary.deletedBytes)}).",
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium
                 )
