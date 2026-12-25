@@ -206,11 +206,6 @@ private fun DeviceStorageCard(access: AccessUiState) {
             } else {
                 Text("Capacity is not available on this device.", style = MaterialTheme.typography.bodySmall)
             }
-            Text(
-                "Device capacity is separate from scanned bytes. Scanned totals only count folders and media you allowed.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
         }
     }
 }
