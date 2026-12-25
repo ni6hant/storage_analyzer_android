@@ -63,7 +63,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ni6hant.storage_analyzer.core.format.SizeFormatter
-import com.ni6hant.storage_analyzer.core.model.ScanStatus
 import com.ni6hant.storage_analyzer.core.model.SortMode
 import com.ni6hant.storage_analyzer.core.model.StorageEntry
 import com.ni6hant.storage_analyzer.core.model.ViewMode
@@ -178,13 +177,6 @@ fun BrowserScreen(state: UiState, vm: MainViewModel) {
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium
                 )
-                if (current.isIncomplete) {
-                    Text(
-                        "Partial: some items in this folder could not be read or measured. The total is a lower bound.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error
-                    )
-                }
                 if (session.stale) {
                     Text(
                         "Stale: files changed after this scan. Rescan to confirm totals.",
@@ -192,18 +184,6 @@ fun BrowserScreen(state: UiState, vm: MainViewModel) {
                         color = MaterialTheme.colorScheme.error
                     )
                 }
-                if (session.status == ScanStatus.PARTIAL) {
-                    Text(
-                        "This scan is partial (${session.issueCount} issue(s)). Open Issues for details.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Text(
-                    session.scopeDescription,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
         }
 

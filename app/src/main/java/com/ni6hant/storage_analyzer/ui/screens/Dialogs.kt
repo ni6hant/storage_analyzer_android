@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import com.ni6hant.storage_analyzer.core.format.SizeFormatter
+import com.ni6hant.storage_analyzer.core.model.ScanStatus
 import com.ni6hant.storage_analyzer.ui.MainViewModel
 import com.ni6hant.storage_analyzer.ui.UiState
 
@@ -64,6 +65,28 @@ fun IssuesDialog(state: UiState, vm: MainViewModel) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                if (browser.currentEntry?.isIncomplete == true) {
+                    Text(
+                        "Partial: some items in this folder could not be read or measured. The total is a lower bound.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+                val session = browser.session
+                if (session != null && session.status == ScanStatus.PARTIAL) {
+                    Text(
+                        "This scan is partial (${session.issueCount} issue(s)).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (session != null) {
+                    Text(
+                        session.scopeDescription,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 if (browser.issues.isEmpty()) {
                     Text("No issue details are stored for this scan.", style = MaterialTheme.typography.bodySmall)
                 }
