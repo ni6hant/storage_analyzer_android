@@ -1,12 +1,22 @@
 package com.ni6hant.storage_analyzer.ui.screens
 
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -15,12 +25,27 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import com.ni6hant.storage_analyzer.core.format.SizeFormatter
 import com.ni6hant.storage_analyzer.ui.MainViewModel
 import com.ni6hant.storage_analyzer.ui.UiState
+
+private const val HOLD_TO_DELETE_MS = 2000L
 
 @Composable
 fun IssuesDialog(state: UiState, vm: MainViewModel) {
@@ -123,12 +148,11 @@ fun DeleteReviewDialog(state: UiState, vm: MainViewModel) {
         },
         confirmButton = {
             if (accepted.isNotEmpty()) {
-                Button(
-                    onClick = { vm.confirmDeletion() },
-                    enabled = !state.delete.deleting
-                ) {
-                    Text("Delete ${accepted.size} item(s)")
-                }
+                HoldToConfirmButton(
+                    text = "Hold to delete ${accepted.size} item(s)",
+                    enabled = !state.delete.deleting,
+                    onConfirm = { vm.confirmDeletion() }
+                )
             }
         },
         dismissButton = {
@@ -137,6 +161,77 @@ fun DeleteReviewDialog(state: UiState, vm: MainViewModel) {
             }
         }
     )
+}
+
+/**
+ * Safety button for the final delete step: a short tap does nothing. The user
+ * must hold it for 2 seconds. A shading fills inside the button while held.
+ */
+@Composable
+private fun HoldToConfirmButton(
+    text: String,
+    enabled: Boolean,
+    onConfirm: () -> Unit
+) {
+    // Real elapsed time, so the 2 second hold does not depend on the system animation scale.
+    var progress by remember { mutableFloatStateOf(0f) }
+    val scope = rememberCoroutineScope()
+    val currentEnabled by rememberUpdatedState(enabled)
+    val currentOnConfirm by rememberUpdatedState(onConfirm)
+    val containerColor = MaterialTheme.colorScheme.primary
+    val contentColor = MaterialTheme.colorScheme.onPrimary
+    val shadeColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.45f)
+    Box(
+        modifier = Modifier
+            .heightIn(min = 40.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(if (enabled) containerColor else containerColor.copy(alpha = 0.38f))
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onPress = {
+                        if (!currentEnabled) return@detectTapGestures
+                        val job = scope.launch {
+                            val startNanos = System.nanoTime()
+                            progress = 0f
+                            while (isActive) {
+                                val elapsedMs = (System.nanoTime() - startNanos) / 1_000_000L
+                                val fraction = (elapsedMs / HOLD_TO_DELETE_MS.toFloat()).coerceIn(0f, 1f)
+                                progress = fraction
+                                if (fraction >= 1f) {
+                                    progress = 0f
+                                    currentOnConfirm()
+                                    break
+                                }
+                                withFrameNanos { }
+                            }
+                        }
+                        tryAwaitRelease()
+                        job.cancel()
+                        progress = 0f
+                    }
+                )
+            }
+            .semantics {
+                role = Role.Button
+                stateDescription = "Hold for 2 seconds to delete"
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Box(Modifier.matchParentSize()) {
+            Box(
+                Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(progress)
+                    .background(shadeColor)
+            )
+        }
+        Text(
+            text = text,
+            color = contentColor,
+            style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
+        )
+    }
 }
 
 @Composable
