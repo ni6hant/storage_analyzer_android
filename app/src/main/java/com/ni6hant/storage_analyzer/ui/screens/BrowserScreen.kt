@@ -24,12 +24,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.FilterList
-import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -230,15 +231,16 @@ fun BrowserScreen(state: UiState, vm: MainViewModel) {
             modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 0.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(
+            FilledTonalIconButton(
                 onClick = { vm.navigateUpOneFolder() },
                 enabled = browser.ancestors.size > 1
             ) {
                 Icon(
-                    imageVector = Icons.Default.KeyboardArrowUp,
+                    imageVector = Icons.Default.ArrowUpward,
                     contentDescription = "Up one folder"
                 )
             }
+            Spacer(Modifier.width(8.dp))
             Row(
                 modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
                 verticalAlignment = Alignment.CenterVertically
