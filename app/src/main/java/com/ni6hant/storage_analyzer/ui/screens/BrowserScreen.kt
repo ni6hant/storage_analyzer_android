@@ -2,6 +2,7 @@ package com.ni6hant.storage_analyzer.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
@@ -106,10 +107,26 @@ fun BrowserScreen(state: UiState, vm: MainViewModel) {
                 }
             }
             if (session != null && session.issueCount > 0) {
-                IconButton(onClick = { vm.setIssuesDialogVisible(true) }) {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .clickable(
+                            onClickLabel = "Open issues",
+                            role = Role.Button,
+                            onClick = { vm.setIssuesDialogVisible(true) }
+                        )
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Icon(
                         imageVector = Icons.Default.Warning,
                         contentDescription = "Issues (${session.issueCount})"
+                    )
+                    Spacer(Modifier.width(2.dp))
+                    Text(
+                        "${session.issueCount}",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Medium
                     )
                 }
             }
