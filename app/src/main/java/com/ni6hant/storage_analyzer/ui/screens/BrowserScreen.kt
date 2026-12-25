@@ -22,10 +22,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -38,6 +42,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -247,16 +255,7 @@ fun BrowserScreen(state: UiState, vm: MainViewModel) {
                     label = { Text("Treemap") }
                 )
             }
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            SortChip("Size high to low", SortMode.SIZE_DESC, browser, vm)
-            SortChip("Size low to high", SortMode.SIZE_ASC, browser, vm)
-            SortChip("Name A to Z", SortMode.NAME_ASC, browser, vm)
-            SortChip("Name Z to A", SortMode.NAME_DESC, browser, vm)
-            SortChip("Type", SortMode.TYPE, browser, vm)
+            SortMenu(browser, vm)
         }
         HorizontalDivider()
 
@@ -319,13 +318,45 @@ fun BrowserScreen(state: UiState, vm: MainViewModel) {
 }
 
 @Composable
-private fun SortChip(label: String, mode: SortMode, browser: BrowserUiState, vm: MainViewModel) {
-    FilterChip(
-        selected = browser.sortMode == mode,
-        onClick = { vm.setSortMode(mode) },
-        label = { Text(label, style = MaterialTheme.typography.labelSmall) },
-        modifier = Modifier.padding(end = 6.dp)
+private fun SortMenu(browser: BrowserUiState, vm: MainViewModel) {
+    var expanded by remember { mutableStateOf(false) }
+    val options = listOf(
+        SortMode.SIZE_DESC to "Size high to low",
+        SortMode.SIZE_ASC to "Size low to high",
+        SortMode.NAME_ASC to "Name A to Z",
+        SortMode.NAME_DESC to "Name Z to A",
+        SortMode.TYPE to "Type"
     )
+    Box {
+        IconButton(onClick = { expanded = true }) {
+            Icon(
+                imageVector = Icons.Default.FilterList,
+                contentDescription = "Sort options"
+            )
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            options.forEach { (mode, label) ->
+                val isSelected = browser.sortMode == mode
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            label,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                        )
+                    },
+                    leadingIcon = if (isSelected) {
+                        { Icon(Icons.Default.Check, contentDescription = null) }
+                    } else {
+                        null
+                    },
+                    onClick = {
+                        vm.setSortMode(mode)
+                        expanded = false
+                    }
+                )
+            }
+        }
+    }
 }
 
 @Composable
