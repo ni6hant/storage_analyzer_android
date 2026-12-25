@@ -26,6 +26,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import com.ni6hant.storage_analyzer.ui.screens.BrowserScreen
 import com.ni6hant.storage_analyzer.ui.screens.DeleteReviewDialog
 import com.ni6hant.storage_analyzer.ui.screens.DeletionResultDialog
@@ -35,26 +38,52 @@ import com.ni6hant.storage_analyzer.ui.theme.StorageAnalyzerTheme
 
 class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels()
+    private var openingSystemSettings = false
+    private var inForeground = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
             val state by viewModel.state.collectAsStateWithLifecycle()
             StorageAnalyzerTheme(themeMode = state.themeMode) {
-                StorageAnalyzerApp(viewModel, state)
+                StorageAnalyzerApp(viewModel, state, onSystemSettingsLaunch = { openingSystemSettings = true })
             }
         }
         lifecycle.addObserver(object : DefaultLifecycleObserver {
+            override fun onStart(owner: LifecycleOwner) {
+                inForeground = true
+            }
+
             override fun onResume(owner: LifecycleOwner) {
                 // Re-check live access state after returning from Settings (FR-020).
                 viewModel.refreshAccess()
+            }
+
+            override fun onStop(owner: LifecycleOwner) {
+                inForeground = false
+                // Close the app completely when the user leaves it, unless a long
+                // deletion is running or the All files settings screen was opened.
+                val openingSettings = openingSystemSettings
+                openingSystemSettings = false
+                if (isFinishing || isChangingConfigurations || openingSettings) return
+                if (viewModel.state.value.delete.longDeletion) {
+                    // Stay open until the long deletion ends, then close from the background.
+                    lifecycleScope.launch {
+                        viewModel.state.first { !it.delete.longDeletion }
+                        if (!inForeground && !isFinishing && !isChangingConfigurations) {
+                            finishAndRemoveTask()
+                        }
+                    }
+                } else {
+                    finishAndRemoveTask()
+                }
             }
         })
     }
 }
 
 @Composable
-fun StorageAnalyzerApp(vm: MainViewModel, state: UiState) {
+fun StorageAnalyzerApp(vm: MainViewModel, state: UiState, onSystemSettingsLaunch: () -> Unit = {}) {
     val context = LocalContext.current
 
     val allFilesLauncher = rememberLauncherForActivityResult(
@@ -71,6 +100,8 @@ fun StorageAnalyzerApp(vm: MainViewModel, state: UiState) {
                     Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
                     Uri.parse("package:${context.packageName}")
                 )
+                onSystemSettingsLaunch()
+                onSystemSettingsLaunch()
                 val launched = runCatching { allFilesLauncher.launch(intent) }.isSuccess
                 if (!launched) vm.onAllFilesSettingsReturned()
             } else {

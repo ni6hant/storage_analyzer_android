@@ -538,7 +538,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         viewModelScope.launch {
             val plan = deleteUseCase.prepare(targets)
-            _state.update { it.copy(delete = it.delete.copy(review = DeletionReview(plan.accepted, plan.rejected))) }
+            _state.update {
+                it.copy(delete = it.delete.copy(review = DeletionReview(plan.accepted, plan.rejected), longDeletion = false))
+            }
         }
     }
 
@@ -555,7 +557,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun executeDeletion(accepted: List<DeletionTarget>, rejected: List<DeletionOutcome>) {
         if (_state.value.delete.deleting) return
-        _state.update { it.copy(delete = it.delete.copy(deleting = true)) }
+        // Count the files that will be removed, including folder contents. A
+        // deletion with many files can take a long time, so the app stays open
+        // if the user leaves it while this runs.
+        val childrenById = _state.value.browser.allChildren.associateBy { it.id }
+        val totalFiles = accepted.sumOf { target ->
+            if (target.isDirectory) childrenById[target.entryId]?.fileCount ?: 0L else 1L
+        }
+        val longDeletion = totalFiles >= LONG_DELETION_FILE_THRESHOLD
+        _state.update { it.copy(delete = it.delete.copy(deleting = true, longDeletion = longDeletion)) }
         viewModelScope.launch(Dispatchers.Default) {
             val outcomes = deleteUseCase.execute(accepted) + rejected
             finishDeletion(outcomes)
@@ -569,7 +579,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             withContext(Dispatchers.IO) { repository.markEntriesDeleted(sessionId, deletedIds) }
         }
         _state.update {
-            it.copy(delete = it.delete.copy(deleting = false, result = DeletionSummary(outcomes)))
+            it.copy(delete = it.delete.copy(deleting = false, longDeletion = false, result = DeletionSummary(outcomes)))
         }
         val browser = _state.value.browser
         val sid = browser.sessionId
@@ -665,5 +675,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         val base = "${parts.joinToString(", ")}, ${SizeFormatter.format(known)} total"
         return if (unknown > 0) "$base (plus $unknown item(s) of unknown size)" else base
+    }
+
+    private companion object {
+        /** A deletion of at least this many files counts as a long operation. */
+        const val LONG_DELETION_FILE_THRESHOLD = 100L
     }
 }

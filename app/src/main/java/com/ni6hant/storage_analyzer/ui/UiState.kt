@@ -72,6 +72,8 @@ data class DeletionReview(
 data class DeleteUiState(
     val review: DeletionReview? = null,
     val deleting: Boolean = false,
+    /** True while a deletion with many files runs. The app stays open in the background then. */
+    val longDeletion: Boolean = false,
     val result: DeletionSummary? = null
 )
 
